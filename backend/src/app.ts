@@ -36,6 +36,7 @@ app.use(genReqId)
 // app.use(httpLogger)
 
 
+
 //export için session'ı ekstra yazdım ve app.use() içine Session olarak ekledim
 export const Session = session({ 
     // name: "sid",
