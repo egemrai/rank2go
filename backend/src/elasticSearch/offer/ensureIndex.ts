@@ -18,7 +18,7 @@ export async function ensureListingsIndex() {
         sellerId: { type: "keyword" },
         sellerUsername: { type: "keyword" },
 
-        title: {  // text tipi search için ideal, keyword de sort ve filter için. title search, filter, sort gibi bütün yerlerde kullanılabilir olduğu için aynı veriyi 2 farklı yere yazıp, 2 farklı tiple kullanmak mantıklı
+        title: {  // text tipi search için ideal, keyword de sort ve filter için. title search, filter, sort gibi bütün yerlerde kullanılabilir olduğu için aynı veriyi 2 farklı yere yazıp, 2 farklı tiple kullanmak mantıklı (multi field)
           type: "text",
           fields: {
             keyword: { type: "keyword" }

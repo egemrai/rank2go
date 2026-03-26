@@ -19,9 +19,10 @@ interface OffersFilterFieldProps{
     searchWithFilter: (credentials:any)=>void   
     stringifiedFilter:string
     stringifiedSort:string
+    sortName:string
 }
 //Bütün search divi bu. Filter, sort ,seçilen filterı kapatma, clearAll falan bunun içinde
-const OffersFilterField =  ( {filterData, searchWithFilter,stringifiedFilter,stringifiedSort}: OffersFilterFieldProps) => {
+const OffersFilterField =  ( {filterData, searchWithFilter,stringifiedFilter,stringifiedSort,sortName}: OffersFilterFieldProps) => {
 
     const  {register, handleSubmit, getValues,control, setValue, reset, formState : {errors, isSubmitting}} = useForm<any>({mode: "all",
         defaultValues:{
@@ -148,7 +149,7 @@ const OffersFilterField =  ( {filterData, searchWithFilter,stringifiedFilter,str
                     
                     <OffersSortModal
                     register={register}
-                    sortData={searchSorts.OffersPage}
+                    sortData={searchSorts[sortName]}
                     />
 
                     <div className={`${style.searchFiltersDiv}`}>

@@ -24,6 +24,7 @@ import ChatPage from './components/pages/ChatPage';
 import { Conversation, Message } from './models/chat';
 import ClassCounterTestPage from './components/deneysel/pages/ClassCounterTestPage';
 import ReduxTestPage from './components/deneysel/pages/ReduxTestPage';
+import AdminPage from './components/pages/AdminPage';
 
 function App() {
 
@@ -134,7 +135,7 @@ function App() {
       {/* <NavbarLoggedInView/> */}
          <NavBar
          loggedInUser={loggedInUser}
-         signInUsername={loggedInUser?.username}
+        //  signInUsername={loggedInUser?.username}
          onLogoutSuccessfull={logOut}
          socket={socket}
          messageLenght={messageLenght}
@@ -175,6 +176,8 @@ function App() {
 
             <Route path='/classCounterTest' element={<ClassCounterTestPage/>}/>
             <Route path='/reduxTest' element={<ReduxTestPage/>}/>
+
+            <Route path='/egem/admin' element={<AdminPage/>}/>
 
             <Route
             path='/*'  //url üsttekilerden biri olmazsa, olanı kullanıyor

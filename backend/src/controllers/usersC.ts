@@ -14,7 +14,7 @@ export const GetloggedInUser: RequestHandler = async (req, res, next) => {
         if(!userId){
             throw createHttpError(404, "session userId yok")
         }    
-        const loggedInUser = await UserModel.findById(userId).select("email username").exec()
+        const loggedInUser = await UserModel.findById(userId).select("email username role").exec()
 
         if(!loggedInUser){
             throw createHttpError(404, "user yok")

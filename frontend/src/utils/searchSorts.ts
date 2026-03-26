@@ -1,11 +1,9 @@
 // keyler: sort kullanılcak sayfalara göre belki değişiklik gösterir diye farkl
 
 const searchSorts:any = {
-    OffersPage: ['Lowest price', 'Highest price',  'Newest', 'Oldest']
+    offer: ['Lowest price', 'Highest price',  'Newest', 'Oldest']
     ,
-    ManageOfferPage:{
-
-    }
+    user: ['Newest', 'Oldest']
 }
 
 export default searchSorts

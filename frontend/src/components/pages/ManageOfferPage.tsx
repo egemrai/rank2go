@@ -6,6 +6,7 @@ import ManageOffersPanelOffer from "../ManageOffersPanelOffer"
 import  * as LolModels  from "../../models/offers/LolOfferModels"
 import * as ValorantModels from "../../models/offers/ValorantOfferModels"
 import { useLocation } from "react-router-dom"
+import Pagination from "../Pagination"
 
 
 
@@ -43,7 +44,7 @@ const ManageOfferPage = () => {
 
     //PAGINATION AYARLAMA KISMI
     const [currentpage, setCurrentPage] = useState<number>(1)
-    const offersPerPAge = 30;
+    const offersPerPAge = 3;
     const offersLenght = allOffers.length
     const totalPages = Math.ceil(offersLenght/offersPerPAge)
     const startIndex = (currentpage-1)* offersPerPAge
@@ -74,120 +75,22 @@ const ManageOfferPage = () => {
                     <p>Actions</p>
                 </div>
                 {allOffersGrid.length>0
-                ?allOffersGrid
+                ?
+                <> 
+                {allOffersGrid}
+
+                <br/>
+                
+                <Pagination
+                currentPage={currentpage}
+                setCurrentPage={setCurrentPage}
+                lastPage={totalPages}
+                usingRedux={false}
+                />
+                </>
+
                 :<p>HİÇ OFFERIN YOK</p>}
-            <br/>
-               
-               
-               {/* offer prev next page BUTTON*/}
-               {totalPages>0 &&
-                <div className={`${style.pageButtonDiv}`}> 
-                    <Button className={`${style.pageButton} ${style.pageButtonEdge}`}
-                    disabled={currentpage===1}
-                    onClick={()=>setCurrentPage(currentpage-1)}
-                    >
-                    {"<"}
-                    </Button>
-
-                    {(totalPages<6 || currentpage<4) &&
-                    <>
-                        <Button className={`${style.pageButton}`}
-                        disabled={currentpage===1}
-                        onClick={()=>setCurrentPage(1)}>
-                        {"1"}
-                        </Button>
-
-                        {totalPages>=2 && <Button className={`${style.pageButton}`}
-                        disabled={currentpage===2}
-                        onClick={()=>setCurrentPage(2)}>
-                            {"2"}
-                        </Button>}
-
-                        {totalPages>=3 && <Button className={`${style.pageButton}`}
-                        disabled={currentpage===3}
-                        onClick={()=>setCurrentPage(3)}>
-                            {"3"}
-                        </Button>}
-
-                        {totalPages>=4 && <Button className={`${style.pageButton}`}
-                        onClick={()=>setCurrentPage(4)}>
-                            {"4"}
-                        </Button>}
-
-                        {totalPages>=5 && <Button className={`${style.pageButton}`}
-                        onClick={()=>setCurrentPage(5)}>
-                            {"5"}
-                        </Button>}
-                    </>}
-                    
-                    
-                    {(3<currentpage && currentpage<totalPages-2) &&
-                    <>
-                        <Button className={`${style.pageButton}`}
-                        onClick={()=>setCurrentPage(currentpage-2)}>
-                            {currentpage-2}
-                        </Button>
-
-                        <Button className={`${style.pageButton}`}
-                        onClick={()=>setCurrentPage(currentpage-1)}>
-                            {currentpage-1}
-                        </Button>
-
-                        <Button className={`${style.pageButton}`}
-                        disabled={true}
-                        onClick={()=>setCurrentPage(currentpage)}>
-                            {currentpage}
-                        </Button>
-
-                        <Button className={`${style.pageButton}`}
-                        onClick={()=>setCurrentPage(currentpage+1)}>
-                            {currentpage+1}
-                        </Button>
-
-                        <Button className={`${style.pageButton}`}
-                        onClick={()=>setCurrentPage(currentpage+2)}>
-                            {currentpage+2}
-                        </Button>
-                    </>}
-
-                    {(currentpage=== totalPages|| currentpage=== totalPages-1|| currentpage=== totalPages-2) && totalPages>5 &&
-                    <>
-                        <Button className={`${style.pageButton}`}
-                        onClick={()=>setCurrentPage(totalPages-4)}>
-                            {totalPages-4}
-                        </Button>
-
-                        <Button className={`${style.pageButton}`}
-                        onClick={()=>setCurrentPage(totalPages-3)}>
-                            {totalPages-3}
-                        </Button>
-
-                        <Button className={`${style.pageButton}`}
-                        disabled={currentpage===totalPages-2}
-                        onClick={()=>setCurrentPage(totalPages-2)}>
-                            {totalPages-2}
-                        </Button>
-
-                        <Button className={`${style.pageButton}`}
-                        disabled={currentpage===totalPages-1}
-                        onClick={()=>setCurrentPage(totalPages-1)}>
-                            {totalPages-1}
-                        </Button>
-
-                        <Button className={`${style.pageButton}`}
-                        disabled={currentpage===totalPages}
-                        onClick={()=>setCurrentPage(totalPages)}>
-                            {totalPages}
-                        </Button>
-                    </>}
-
-                    <Button className={`${style.pageButton } ${style.pageButtonEdge}`}
-                    disabled={currentpage===totalPages}
-                    onClick={()=>setCurrentPage(currentpage+1)}
-                    >
-                    {">"}
-                    </Button>
-                </div>}
+            
             </Container>
         </>
     )

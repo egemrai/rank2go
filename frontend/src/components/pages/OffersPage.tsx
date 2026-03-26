@@ -56,6 +56,9 @@ const OffersPage= () => {
     const [filter, setFilter] = useState<string>('')
     const [sort, setSort] = useState<string>('')
 
+    //sort isim verme bunu yeni ekledim generic kullanım için
+    const [sortName, setSortName] = useState<string>('offer')
+
     function setFilterAndSortOnMount(){
         if(filterURL ){ //önce URLden encoded filter aldım
             const filterNameAndData:FilterSliceAction = { filterName: serviceCategoryName, filterData: filterURL} // console.log(filterURL) = {"searchInput":"ege","Server":["EUW","NA"]}
@@ -227,6 +230,7 @@ const OffersPage= () => {
                 searchWithFilter={searcWithFilter}
                 stringifiedFilter={filter}
                 stringifiedSort={sort}
+                sortName={sortName}
                 /> 
                 {offers.length>0
                 ? <>

@@ -1,6 +1,12 @@
 // tipler: single= tek seçenekli checkbox, multiple= çok seçenekli checkbox, boolean= checkbox seçiliyse true, range? minAge maxAge
 
 const searchFilters:any = {
+    User:{
+        role:{
+            type: ' multiple',
+            value: ['user','admin'],
+            label: ['user','admin']}
+    },
     LolAccount: {
         server:{
             type: 'multiple',

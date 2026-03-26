@@ -7,14 +7,14 @@ import NavbarLoggedOutView from "./NavbarLoggedOutView"
 
 interface NavBarProps{
     loggedInUser:User|null
-    signInUsername?:string
+    // signInUsername?:string
     onLogoutSuccessfull: ()=>void
     socket: typeof Socket
     messageLenght:number
     socketMessageCount: ()=>void
 }
 
-const NavBar = ({signInUsername, loggedInUser, onLogoutSuccessfull,socket,messageLenght,socketMessageCount}:NavBarProps) => {
+const NavBar = ({loggedInUser, onLogoutSuccessfull,socket,messageLenght,socketMessageCount}:NavBarProps) => {
 
    
 
@@ -24,7 +24,8 @@ const NavBar = ({signInUsername, loggedInUser, onLogoutSuccessfull,socket,messag
                     ?<NavbarLoggedInView
                     messageLenght={messageLenght}
                     socket={socket}
-                    signInUsername={signInUsername}
+                    // signInUsername={loggedInUser.username}
+                    signInUser={loggedInUser}
                     onLogoutSuccessfull={onLogoutSuccessfull}
                     socketMessageCount={socketMessageCount}
                     />

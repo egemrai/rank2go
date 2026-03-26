@@ -29,7 +29,7 @@ export async function indexJustOneOffer(doc: any) {
 //BULK INDEX OFFERS  KISMI
 const models = [LolModel,ValorantModel]
 
-export async function getDocs() {
+export async function getOfferDocs() {
   try {
     const docs = await Promise.all(models.map(async(model)=>{
     
@@ -41,39 +41,38 @@ export async function getDocs() {
       )
   }))
 
-  return docs.flat(1)
+
+  return docs.flat(1)    // çoğul sayıda mongo model var, modelleri ayırmak için kullanılan '[]' kaldırmak için flat kullanıp bütün offerları bir array içinde toplamak amaç. lol ve valo flatsiz örnek ->  [[{lol1, lol2}],[{valo1,valo2}]] . sonuç -> [{lol1, lol2},{valo1,valo2}] 
   } catch (error) {
     console.error(error)
   }
   
 }
 
-function setIndexBody(docs:any) {
+function setOfferIndexBody(docs:any) {
   try {
-    const body = docs.flatMap((doc:any)=>{ // 2 object return ettiğim için [] içine almak zorunda kaldım, [] iptal etmek için de flatMap kullandım
-    const {_id:id, sellerId, ...docWithNo_id} = doc
-    return(
-      [{ index: { _index: "offers", _id: id.toString() } },
-      {...docWithNo_id,  //document içinde ES id kabul etmediği için çıkardım
-      sellerId: sellerId._id,
-      sellerUsername: sellerId.username, // reindexToEs kısmında populate var diye böyle username alabildim
-      }]
-    )
-
-    
+    const body = docs.flatMap((doc:any)=>{ // return içinde 2 object return edilmesi gerektiği için '[]' içine almak zorunda kaldım, eklediğim [] kaldırmak için de flatMap kullandım. detaylı açıklama ssler içinde -> setOfferIndexBody flatmap açıklama
+      const {_id:id, sellerId, ...docWithNo_id} = doc
+      return(
+        [{ index: { _index: "offers", _id: id.toString() } },
+        {...docWithNo_id,  //document içinde ES id kabul etmediği için çıkardım
+        sellerId: sellerId._id,
+        sellerUsername: sellerId.username, // reindexToEs kısmında populate var diye böyle username alabildim
+        }]
+      )
     })
+
     return body
   } catch (error) {
     console.error(error)
   }
-  
 }
 
 
 export async function indexOffers() {
   try {
-    const docs = await getDocs()
-  const body =  setIndexBody(docs)
+    const docs = await getOfferDocs()
+  const body =  setOfferIndexBody(docs)
 
   await ensureListingsIndex()
 

@@ -4,5 +4,6 @@ export interface User{
     _id: string
     online: boolean
     lastOnline: Date
+    role:string
     writingTo:string
 }

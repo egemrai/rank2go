@@ -7,16 +7,17 @@ import { useEffect, useState } from "react"
 import { SoldOffer } from "../models/SoldOffer"
 import { Socket } from "socket.io-client"
 import { Conversation, Message } from "../models/chat"
+import { User } from "../models/user"
 
 interface NavbarLoggedInViewProps{
-    signInUsername?:string,
+    signInUser: User,
     onLogoutSuccessfull: ()=> void
     socket: typeof Socket
     messageLenght: number
     socketMessageCount: ()=> void
 }
 
-const NavbarLoggedInView = ({signInUsername, onLogoutSuccessfull,socket,messageLenght,socketMessageCount}:NavbarLoggedInViewProps) => {
+const NavbarLoggedInView = ({signInUser, onLogoutSuccessfull,socket,messageLenght,socketMessageCount}:NavbarLoggedInViewProps) => {
 
     const navigate = useNavigate()
     const location = useLocation()
@@ -236,12 +237,16 @@ const NavbarLoggedInView = ({signInUsername, onLogoutSuccessfull,socket,messageL
                         <Nav.Item className={`my-auto`}>
                             <Dropdown>
                                 <Dropdown.Toggle className={`${style.textWhite}`} variant="Primary" id="dropdown-basic">
-                                    Signed in as: {signInUsername}
+                                    Signed in as: {signInUser.username}
                                 </Dropdown.Toggle>
 
                                 <Dropdown.Menu>
-                                    <Dropdown.Item as={Link} to={"/profile/" +signInUsername}>profile</Dropdown.Item>
+                                    <Dropdown.Item as={Link} to={"/profile/" +signInUser.username}>profile</Dropdown.Item>
                                     <Dropdown.Item as={Link} to={"/manageOffer/?page=1"}>Manage Offer(s)</Dropdown.Item>
+                                    {
+                                        signInUser.role === 'admin' &&
+                                        <Dropdown.Item as={Link} to={"/egem/admin"}>Admin page</Dropdown.Item>
+                                    }
                                 </Dropdown.Menu>
 
                             </Dropdown>

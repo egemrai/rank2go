@@ -6,6 +6,7 @@ import createHttpError from "http-errors";
 import logger from "../logger";
 import { indexOffers } from "../elasticSearch/offer/indexDoc";
 import { redisClient } from "../redis/client";
+import { indexUsers } from "../elasticSearch/user/indexDoc";
 
 export const isObject = (value:any) => {  
         return (
@@ -57,22 +58,37 @@ export const elasticSearchPingTest:RequestHandler = async(req,res,next)=>{
 
 }
 
-export const bulkIndexOffers:RequestHandler = async(req,res,next) =>{
-    console.log("reindexLolRequeste girdi")
+
+
+export const bulkIndexUsers:RequestHandler = async(req,res,next) =>{
+    console.log("bulkIndexUsers requeste girdi")
     try {
-        const result = await indexOffers()
+        const result = await indexUsers()
         res.json(result)
     } catch (error) {
         next(error)
     }
 }
 
-export const getElasticSearchOffersCount:RequestHandler = async(req,res,next)=>{
+export const getElasticSearchAllUsers:RequestHandler = async(req,res,next)=>{
 
     try {
-        const result = await elasticSearchClient.count({
-            index: 'offers'
+        const result = await elasticSearchClient.search({
+            index: 'users',
+            size: 100
         })
+        res.json(result)
+    } catch (error) {
+        next(error)
+    }
+}
+
+
+
+export const bulkIndexOffers:RequestHandler = async(req,res,next) =>{
+    console.log("bulkIndexOffers requeste girdi")
+    try {
+        const result = await indexOffers()
         res.json(result)
     } catch (error) {
         next(error)
@@ -85,6 +101,18 @@ export const getElasticSearchAllOffers:RequestHandler = async(req,res,next)=>{
         const result = await elasticSearchClient.search({
             index: 'offers',
             size: 100
+        })
+        res.json(result)
+    } catch (error) {
+        next(error)
+    }
+}
+
+export const getElasticSearchOffersCount:RequestHandler = async(req,res,next)=>{
+
+    try {
+        const result = await elasticSearchClient.count({
+            index: 'offers'
         })
         res.json(result)
     } catch (error) {
