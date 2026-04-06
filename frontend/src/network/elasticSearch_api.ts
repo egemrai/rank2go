@@ -30,3 +30,17 @@ if(username){
 }
     return response.json()
 }
+
+
+export async function fetchAdminPanelDataViaElasticSearch( filter: string, sort:string, page:number, index:string, serviceName?:string,): Promise<getOffersReturnType>{
+    let response
+    if(serviceName){
+        response = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/elasticSearch/getAdminPanelDataViaElasticSearch/?filter=`+ filter+ `&sort=` +sort + `&page=` +page + `&index=`+index + `&serviceName=`+serviceName,
+        {method: "GET",credentials:"include"})
+    }else{
+        response = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/elasticSearch/getAdminPanelDataViaElasticSearch/?filter=`+ filter+ `&sort=` +sort + `&page=` +page + `&index=`+index,
+        {method: "GET",credentials:"include"})
+    }
+
+    return response.json()
+}

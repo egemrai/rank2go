@@ -227,7 +227,7 @@ const OfferPage1 = ({user, offer, socket}:OfferPageProps) => {
                             <p> offer ID: {offerId}</p>
                             <span className={`${style.border} border-top d-block`}></span>
 
-                            <div className={`${style.annen}`}>
+                            <div className={`${style.test_}`}>
                                 <button onClick={()=>navigate("/profile/"+satıcıUsername)}
                                     className={`${style.sellerButton}`}>seller: {satıcıUsername}</button>
                                 <Button className={`${style.chatButton}`}

@@ -1,7 +1,7 @@
 import { Control, UseFormGetValues, UseFormReset, UseFormSetValue, useWatch } from "react-hook-form"
 import style from "../../../styles/SelectedFilterRemover.module.css"
-import { useEffect, useState } from "react"
-import { Filter } from "./OffersFilterField"
+import React, { useEffect, useState } from "react"
+import { Filter } from "./FilterField"
 
 interface SelectedFilterRemoverProps{
     // selectedFilterData : Record<string,string>[]
@@ -97,9 +97,10 @@ const SelectedFilterRemover = ({setValue,getValues,control,reset,filterData}:Sel
         reset()
         // setValue('active', 'true')
     }
-    
+
     const filterRemoverGrid = selectedFilters.map((filterObj:Record<string,string>,i)=>{
         const [[filterName,filterValue]] = Object.entries(filterObj)
+        if(!filterData[filterName]) return <React.Fragment key={i}/> // adminpagede first select arasında geçiş yapınca( users <-> offers) birinde olan filter diğerinde olmadığı için filterData[filterName] undefined olup hata veriyodu. Bu satırda onu engelledim.
         if(getFilterType(filterName)==='boolean'){
             return (
                 <div key={i} className={`${style.removerDiv}`}>

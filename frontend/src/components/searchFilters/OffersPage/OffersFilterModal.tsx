@@ -1,8 +1,8 @@
-import { Form, Modal, ModalBody } from "react-bootstrap"
+import { Form, Modal } from "react-bootstrap"
 import style from "../../../styles/OffersFilterModal.module.css"
-import { useForm, UseFormRegister } from "react-hook-form"
-import { Filter } from "./OffersFilterField"
-import React, { useState } from "react"
+import {  UseFormRegister } from "react-hook-form"
+import { Filter } from "./FilterField"
+import { useState } from "react"
 
 
 interface OffersFilterModalProps{

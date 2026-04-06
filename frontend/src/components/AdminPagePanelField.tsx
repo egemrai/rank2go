@@ -1,6 +1,6 @@
 import style from "../styles/ManageOffersPanelOffer.module.css"
 import AdminPagePanelCard from "./AdminPagePanelCard"
-import {adminPagePanelHeaders} from '../utils/adminPagePanelHeaders'
+import {adminPagePanelHeaders} from '../utils/adminPageStuff'
 
 interface AdminPagePanelFieldProps{
     allData: any
@@ -13,16 +13,19 @@ const AdminPagePanelField = ({allData,type,refetchData}:AdminPagePanelFieldProps
 
     const headerOrderArray = adminPagePanelHeaders[type].headers
 
-    const cardGrid = allData.map((singleData:any)=>{
+    const cardGrid = allData.map((singleData:any,index:number)=>{
 
-        return <AdminPagePanelCard
+        return (
+            <AdminPagePanelCard
                 data={singleData}
                 type={type}
                 refetchData={refetchData}
+                key={index}
         />
+        )
     })
 
-    return ( 
+    return (
     <>
         <div className={style.cardDiv}>
             <p>{headerOrderArray[0]}</p>
@@ -32,7 +35,7 @@ const AdminPagePanelField = ({allData,type,refetchData}:AdminPagePanelFieldProps
             <p>Actions</p>
         </div>
 
-        {allData.count > 0 && cardGrid}
+        {allData.length > 0 && cardGrid}
     </>
     )
 }

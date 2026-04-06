@@ -1,7 +1,7 @@
 import { Form, Modal } from "react-bootstrap"
 import style from "../../../styles/OffersSortModal.module.css"
 import { UseFormRegister } from "react-hook-form"
-import { useState } from "react"
+import React, { useState } from "react"
 
 
 interface OffersSortModalProps{

@@ -20,13 +20,14 @@ interface OffersFilterFieldProps{
     stringifiedFilter:string
     stringifiedSort:string
     sortName:string
+    resetTrigger?: boolean
 }
 //Bütün search divi bu. Filter, sort ,seçilen filterı kapatma, clearAll falan bunun içinde
-const OffersFilterField =  ( {filterData, searchWithFilter,stringifiedFilter,stringifiedSort,sortName}: OffersFilterFieldProps) => {
+const FilterField =  ( {filterData, searchWithFilter,stringifiedFilter,stringifiedSort,sortName,resetTrigger}: OffersFilterFieldProps) => {
 
     const  {register, handleSubmit, getValues,control, setValue, reset, formState : {errors, isSubmitting}} = useForm<any>({mode: "all",
         defaultValues:{
-            sort: 'Lowest price'
+            sort: 'Newest'
         }
     })
 
@@ -73,6 +74,18 @@ const OffersFilterField =  ( {filterData, searchWithFilter,stringifiedFilter,str
         // searchWithFilter(credentials)
         searchWithFilter(Object.fromEntries(filteredCredentials))
     }
+
+    
+
+    useEffect(()=>{
+        reset()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    },[resetTrigger])
+    
+    // useEffect(()=>{
+    //     reset()
+    // // eslint-disable-next-line react-hooks/exhaustive-deps
+    // },[filterData])
 
     useEffect(()=>{
         if(stringifiedFilter){
@@ -175,4 +188,4 @@ const OffersFilterField =  ( {filterData, searchWithFilter,stringifiedFilter,str
     )
 }
 
-export default OffersFilterField
+export default FilterField

@@ -9,9 +9,9 @@ const rateLimitDefault:RequestHandler = async(req,res,next) =>{
         ? `rl:${isChat ? "chat" : "api"}:user:${req.session.userId}`
         : `rl:${isChat ? "chat" : "api"}:ip:${req.ip}`
 
-    console.log('request:ip:', req.ip)
-    console.log('request:userId:', req.session.userId)
-    console.log('request:path:', req.path)
+    // console.log('request:ip:', req.ip)
+    // console.log('request:userId:', req.session.userId)
+    // console.log('request:path:', req.path)
 
     if(req.session.userId?.toString() === '677c7f02b25caa6e2121b516' || req.ip === '::1'){
         next()

@@ -6,7 +6,7 @@ import { Button, Col, Container, Row } from "react-bootstrap"
 import OfferSmall from "../OfferSmall"
 import style from "../../styles/OffersPage.module.css"
 import searchFilters from "../../utils/searchFilters"
-import OffersFilterField from "../searchFilters/OffersPage/OffersFilterField"
+import FilterField from "../searchFilters/OffersPage/FilterField"
 import { useDispatch, useSelector } from "react-redux"
 import { AppDispatch, RootState } from "../../store/store"
 import { editFilter, FilterSliceAction } from "../../store/features/filter/filterSlice"
@@ -57,7 +57,7 @@ const OffersPage= () => {
     const [sort, setSort] = useState<string>('')
 
     //sort isim verme bunu yeni ekledim generic kullanım için
-    const [sortName, setSortName] = useState<string>('offer')
+    const [sortName, setSortName] = useState<string>('offers')
 
     function setFilterAndSortOnMount(){
         if(filterURL ){ //önce URLden encoded filter aldım
@@ -225,7 +225,7 @@ const OffersPage= () => {
         <>
             <Container>
                 {/* filter ve sort componentı */}
-                <OffersFilterField
+                <FilterField
                 filterData={searchFilters[serviceCategoryName]}
                 searchWithFilter={searcWithFilter}
                 stringifiedFilter={filter}

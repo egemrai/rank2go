@@ -25,9 +25,10 @@ export async function indexJustOneUser(doc: any) {
 }
 
 //BULK INDEX USERS  KISMI
-export async function getOfferDocs() {
+export async function getUserDocs() {
   try {
     const docs = await UserModel.find()
+      .select('+email')
       .lean()
 
   return docs    // tek mongo model var, obu yüzden fferda olan flat(1) burda yok 
@@ -56,7 +57,7 @@ function setUserIndexBody(docs:any) {
 
 export async function indexUsers() {
   try {
-    const docs = await getOfferDocs()
+    const docs = await getUserDocs()
     const body =  setUserIndexBody(docs)
 
     await ensureListingsIndex()

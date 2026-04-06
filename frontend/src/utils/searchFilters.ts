@@ -1,9 +1,9 @@
 // tipler: single= tek seçenekli checkbox, multiple= çok seçenekli checkbox, boolean= checkbox seçiliyse true, range? minAge maxAge
 
 const searchFilters:any = {
-    User:{
+    users:{
         role:{
-            type: ' multiple',
+            type: 'multiple',
             value: ['user','admin'],
             label: ['user','admin']}
     },

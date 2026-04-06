@@ -24,6 +24,7 @@ export async function ensureListingsIndex() {
         
         createdAt: { type: "date" },
         updatedAt: { type: "date" }
+        
       },
     },
   })

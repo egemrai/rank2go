@@ -19,6 +19,7 @@ router.get('/getElasticSearchAllOffers',elasticSearchController.getElasticSearch
 router.get('/getElasticSearchAllUsers',elasticSearchController.getElasticSearchAllUsers)
 
 router.get('/getElasticSearchOffersCount',elasticSearchController.getElasticSearchOffersCount)
+router.get('/ESDeleteIndex',elasticSearchController.ESDeleteIndex)
 
 //FRONTENDDEN GELEN REQUESTLER
 
@@ -29,5 +30,7 @@ router.post('/elasticSearchDeleteOffer',elasticSearchController.elasticSearchDel
 
 
 router.get('/getOffersViaElasticSearch',elasticSearchController.getOffersViaElasticSearch)
+
+router.get('/getAdminPanelDataViaElasticSearch',elasticSearchController.getAdminPanelDataViaElasticSearch)
 
 export default router

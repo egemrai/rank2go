@@ -14,7 +14,7 @@ const HomePage = ()=>{
         <>
         <img className={`${style.img}`}
             src="https://media.licdn.com/dms/image/C4D12AQGDOOyHZm7ggQ/article-cover_image-shrink_600_2000/0/1624893322758?e=2147483647&v=beta&t=rxr_2gfYyCOaj-pTPauAW-USDMDz960iV4RwxVy0m3I"  
-            alt= {"annen"}/>   
+            alt= {"test"}/>   
         
         <Container className={`${style.historyContainer}`}>
             <h1 className={`${style.historyTitle}`}>Browsing History</h1>

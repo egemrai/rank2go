@@ -1,7 +1,7 @@
 import { Card, Dropdown } from "react-bootstrap"
 import { useNavigate } from "react-router-dom"
 import style from "../styles/ManageOffersPanelOffer.module.css"
-import {adminPagePanelHeaders} from '../utils/adminPagePanelHeaders'
+import {adminPagePanelHeaders} from '../utils/adminPageStuff'
 
 interface AdminPagePanelCardProps{
     data: any
@@ -36,11 +36,11 @@ const AdminPagePanelCard = ({data,type,refetchData}:AdminPagePanelCardProps) =>{
     let e0,e1,e2,e3,e4,e5,e6,e7,e8
     e0 =  data[dataOrderArray[0]] || '' // title/username
     e1 =  data[dataOrderArray[1]] || '' //  _id
-    if(type === 'offers'){
-        e2 =    data.categoryName +"-"+ data.serviceName.replace(data.categoryName,"") // Lol-Account kısmı
+    if(type === 'offers' && data.categoryName && data.serviceName){
+        e2 =    data.categoryName +"-"+ data.serviceName.replace(data.categoryName,"")  || 2// Lol-Account kısmı
     }
     else if(type === 'users'){
-        e2 =    data[dataOrderArray[2]]  // email
+        e2 =    data[dataOrderArray[2]]  || 'ege'  // email
     }
     e3 = data[dataOrderArray[3]] || '' //  online/stock
     e4 = data[dataOrderArray[4]] || '' //  role/currency
