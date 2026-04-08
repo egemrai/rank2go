@@ -25,28 +25,37 @@ import { Conversation, Message } from './models/chat';
 import ClassCounterTestPage from './components/deneysel/pages/ClassCounterTestPage';
 import ReduxTestPage from './components/deneysel/pages/ReduxTestPage';
 import AdminPage from './components/pages/AdminPage';
+import { fetchUser,clearUser } from './store/features/user/userSlice';
+import { useDispatch,useSelector } from 'react-redux';
+import { AppDispatch,RootState } from './store/store'
+
+
 
 function App() {
 
-  const [loggedInUser, setLoggedInUser]= useState<null| User>(null)
+  // const [loggedInUser, setLoggedInUser]= useState<null| User>(null)
   const [messageLenght, setMessageLenght] = useState<number>(0) //message butonu rengi ve sayıyı 0lamak için
-  
+
+  const userRedux = useSelector((state: RootState) => state.user.user)
+  const dispatch = useDispatch<AppDispatch>()
+
+  const user = useSelector((state: RootState) => state.user.user)
 
   const getUser = async () => {
     try {
-        const currentUser = await offers_api.getLoggedInUser()
-        setLoggedInUser(currentUser)
+        // const currentUser = await offers_api.getLoggedInUser()
+        // setLoggedInUser(currentUser)
     } catch (error) {
         console.error(error)
-        //alert(error)
+        
     }
 }
 
   const logOut = async () => {
     try {
-      setLoggedInUser(null)
-      // await delay(2000)
-      // await getUser()
+      dispatch(clearUser())
+      // setLoggedInUser(null)
+     
     } catch (error) {
       console.error(error)
     }
@@ -81,21 +90,21 @@ function App() {
   }
 
   useEffect(()=>{
-    getUser()
+    dispatch(fetchUser())
   },[])
 
   useEffect(()=>{
-    if(loggedInUser){
+    if(user){
       fetchMessages()
     }
-  },[loggedInUser])
+  },[user])
 
 
   const [socket,setSocket] = useState<any>()
 
   useEffect(() => {
-   if(loggedInUser) {
-     const newSocket =  connectSocket(loggedInUser._id.toString()); // burada await ile socket nesnesini alıyoruz
+   if(user) {
+     const newSocket =  connectSocket(user._id.toString()); // burada await ile socket nesnesini alıyoruz
      setSocket(newSocket)
     
      newSocket.on("connect", () => {
@@ -123,7 +132,7 @@ function App() {
   }
 }
 // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [loggedInUser]);
+}, [user]);
 
 
 
@@ -134,7 +143,7 @@ function App() {
       <div>
       {/* <NavbarLoggedInView/> */}
          <NavBar
-         loggedInUser={loggedInUser}
+         loggedInUser={user}
         //  signInUsername={loggedInUser?.username}
          onLogoutSuccessfull={logOut}
          socket={socket}
@@ -144,11 +153,11 @@ function App() {
 
           <Routes>
             <Route path='/' element={<HomePage/>}/>
-            <Route path='/login' element={loggedInUser
+            <Route path='/login' element={user
                                           ?<NotFoundPage />
                                           :<LoginPage
-                                          onLoginSuccess={getUser}
-                                          onSignupSuccessfull={getUser}
+                                          onLoginSuccess={()=>dispatch(fetchUser())}
+                                          onSignupSuccessfull={()=>dispatch(fetchUser())}
                                           />}
                                           />
             <Route path='category' element={<CategoryPage/>}/>
@@ -156,7 +165,7 @@ function App() {
             <Route path='/category/:category/:service' element={<OffersPage/>}/>
 
             <Route path='/offer' element={<OfferPage2
-                                          user={loggedInUser}
+                                          user={user}
                                           socket={socket}/>}/>
 
             <Route path='/createOffer' element={<CreateOfferPage/>}/>

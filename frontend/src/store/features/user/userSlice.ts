@@ -1,35 +1,59 @@
-import { PayloadAction, createSlice } from "@reduxjs/toolkit"
+import { PayloadAction, createAsyncThunk, createSlice } from "@reduxjs/toolkit"
+import * as offers_api from "../../../network/offers_api"
+import { User } from "../../../models/user"
 
-export interface FilterSliceAction{
-    filterName: string
-    filterData: string    //SearchFilters
+
+// interface User {
+//     _id: string
+//     username: string
+//     email?: string
+//     role?: string
+// }
+
+
+
+interface UserState{
+    user: User | null
+    loading: boolean
 }
 
-// type SearchFilters = 
-//      Record<string, string | number | any[] | undefined | null | object>
-
-
-interface FilterState{
-    filter: Record<string,string>  // filter: {'LolAccount': 'stringified filter datası var içinde', 'LolBoost': '...'}
+const initialState: UserState = {
+    user: null,
+    loading:false
 }
 
-const initialState: FilterState = {
-    filter: {}
-}
-
-const filterSlice = createSlice({
-    name: "filter",
+const userSlice = createSlice({
+    name: "user",
     initialState,
     reducers: {
-        editFilter: (state, action: PayloadAction<FilterSliceAction>) => {
-            const { filterName, filterData } = action.payload
-
-            state.filter = {...state.filter, [filterName] : filterData}  //state filter için ayrılan bütün alan, state.filter demenin sebebi filter:{lolaccount:{...},lolBoost:{...},...} olması
+        clearUser: (state) => {
+            state.user = null  
         },
-    }
+    },
+      extraReducers: (builder) => {
+        builder
+            .addCase(fetchUser.pending, (state) => {
+                state.loading = true
+                })
+            .addCase(fetchUser.fulfilled, (state, action) => {
+                state.user = action.payload
+                state.loading = false
+                })
+            .addCase(fetchUser.rejected, (state) => {
+                state.loading = false
+                })
+      },
 })
 
+export const fetchUser = createAsyncThunk(
+  "user/fetchUser",
+  async () => {
+    const currentUser = await offers_api.getLoggedInUser()
+    return currentUser
+  }
+)
 
-export const { editFilter} = filterSlice.actions
 
-export default filterSlice.reducer
+export const {clearUser} = userSlice.actions
+
+export default userSlice.reducer
