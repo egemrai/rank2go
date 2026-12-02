@@ -11,4 +11,5 @@ export default cleanEnv(process.env, {
     ELASTICSEARCH_URL: str(),
     LOG_LEVEL: str(),
     REDIS_URL: str(),
+    TRUST_PROXY: str({ default: "loopback, linklocal, uniquelocal" }),
 })

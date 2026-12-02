@@ -1,3 +1,7 @@
+// HEPSİNİ TEK COMPONENT İLE HALLETMEDEN ÖNCE KULLANDIĞIM LOLACCOUNTFORM,
+// ŞU AN KULLANILMIYOR.
+
+
 //resolver error falan onları belki prop olarak gösterip createOfferPage'de değer atamak gerekir.
 
 import { useForm } from "react-hook-form"

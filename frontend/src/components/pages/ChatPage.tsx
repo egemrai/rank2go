@@ -118,13 +118,14 @@ const ChatPage = ({socket,socketMessageCount}:ChatPageProps) => {
     async function setSeenByReceiverTrue(conversationId:string) {
         try {
             console.log("setSeenByReceiverTrue çalıştı")
-            const fetchedConversations = await chat_api.setSeenByReceiverTrue(conversationId)
-            if(fetchedConversations){
+            const receipt = await chat_api.setSeenByReceiverTrue(conversationId)
+            const messageIds = new Set(receipt.messageIds)
+            if(receipt){
                 setConversations((prev:Conversation[])=>{  //conversation tıklayınca okunmamış mesajları 0lamak için
                     return prev.map((conversation:Conversation)=>{
                         if(conversation._id===conversationId){
                            const newMessages = conversation.messages.map((message:Message)=>{
-                                if(message.seenByReceiver===false){
+                                if(message.receiverId._id === sender?._id && messageIds.has(message._id) && message.seenByReceiver===false){
                                     return {...message,seenByReceiver:true}
                                     }
                                 return message
@@ -326,11 +327,12 @@ const ChatPage = ({socket,socketMessageCount}:ChatPageProps) => {
         })
 
         socket.on("socketSetSeenByReceiverTrue", (data:any) => {
+            const messageIds = new Set<string>(Array.isArray(data.messageIds) ? data.messageIds : [])
             setConversations((prev:Conversation[])=>{
                 return prev.map((conversation:Conversation)=>{
                     if(conversation._id === data.conversationId){
                         const updatedMessages = conversation.messages.map((message:any)=>{
-                            if((message.senderId._id === data.messageSenderId) && message.seenByReceiver === false){
+                            if((message.senderId._id === data.messageSenderId) && messageIds.has(message._id) && message.seenByReceiver === false){
                                 return{
                                     ...message,
                                     seenByReceiver: true,

@@ -24,6 +24,11 @@ export interface SoldOffer{
     createdAt:string
 }
 
+export type PublicReview = Pick<SoldOffer,
+    "_id" | "title" | "sellerId" | "buyerId" |
+    "sellerRating" | "sellerComment" | "buyerRating" | "buyerComment"
+>;
+
 export interface SoldOfferForm{  // react hook form type'ı için bunu ekstra yaptım
     offerCredentials: {
         accountId:string,
@@ -39,4 +44,4 @@ export interface SoldOfferEditRatingForm{  // react hook form type'ı için bunu
     rating:string
     comment:string
 }
-     
+

@@ -3,10 +3,11 @@ import createHttpError from "http-errors";
 import * as LolOfferModels from "../models/offers/lol"
 import * as ValorantOfferModels from "../models/offers/valorant"
 import UserModel from "../models/user"
-import {  Model } from "mongoose";
+import { isObjectIdOrHexString, Model } from "mongoose";
 import soldOfferModel from "../models/soldOffer";
 import { io } from "../server";
 import { userSocketMap } from "../server";
+import { markOfferForSearchSync } from "../jobs/searchSync";
 
 interface getOffersQuery{
     nosqlTableName: string
@@ -23,7 +24,7 @@ export const getOffers: RequestHandler<unknown,unknown,unknown,getOffersQuery> =
     
     let responseWithUsername
 try {
-    if(!nosqlTableName){
+    if (typeof nosqlTableName !== "string" || !nosqlTableName) {
         throw createHttpError(404,"nosqlTableName yok knk")
     }
     
@@ -43,7 +44,7 @@ try {
     };
     
     const SelectedModel = modelMap[nosqlTableName]
-        if (!SelectedModel) {
+        if (!Object.prototype.hasOwnProperty.call(modelMap, nosqlTableName)) {
             throw createHttpError(400, `Geçersiz modelName: ${nosqlTableName}`);
         }
         
@@ -91,10 +92,10 @@ export const getOffer: RequestHandler<unknown,unknown,unknown,getOfferQuery> = a
     const nosqlTableName= req.query.nosqlTableName
     const _id = req.query._id
 try {
-    if(!nosqlTableName){
+    if (typeof nosqlTableName !== "string" || !nosqlTableName) {
         throw createHttpError(404,"nosqlTableName yok knk")
     }
-    if(!_id){
+    if (typeof _id !== "string" || !isObjectIdOrHexString(_id)) {
         throw createHttpError(404,"_id yok knk")
     }
 
@@ -113,7 +114,7 @@ try {
     };
     
     const SelectedModel = modelMap[nosqlTableName];
-        if (!SelectedModel) {
+        if (!Object.prototype.hasOwnProperty.call(modelMap, nosqlTableName)) {
             throw createHttpError(400, `Geçersiz modelName: ${nosqlTableName}`);
         }
 
@@ -151,7 +152,7 @@ export const getOffersForManageOffers:RequestHandler = async(req,res,next)=>{
     try {
         
         if(!user_id){
-            throw createHttpError(404,"session userId missing")
+            throw createHttpError(401, "User not authenticated")
         }    
         
         // const fetchedLolOffers = await LolModel.find({sellerId: user_id}).exec()
@@ -166,7 +167,6 @@ export const getOffersForManageOffers:RequestHandler = async(req,res,next)=>{
 
             const allOffers = [...fetchedLolOffers, ...fetchedValorantOffers];
 
-            console.log(allOffers)
     
             res.status(200).json(allOffers)
         
@@ -186,18 +186,18 @@ export const getOffersForUserProfile:RequestHandler<unknown,unknown,unknown,getO
     const username= req.query.username
     try {
 
-        if(!username){
-            createHttpError(404, "username missing")
+        if (typeof username !== "string" || !username.trim() || username.length > 100) {
+            throw createHttpError(400, "Invalid username")
         }
 
         const fetchedUserId= await UserModel.findOne({username: username}, "_id").exec() //sadece _id datasını aldım, performans için
         if(!fetchedUserId){
-            createHttpError(404,"böyle bir username yok")
+            throw createHttpError(404, "User not found");
         }
 
         const [fetchedLolOffers, fetchedValorantOffers] = await Promise.all([
-            LolOfferModels.LolModel.find({ sellerId: fetchedUserId }).exec(),
-            ValorantOfferModels.ValorantModel.find({ sellerId: fetchedUserId }).exec()
+            LolOfferModels.LolModel.find({ sellerId: fetchedUserId._id, active: true }).exec(),
+            ValorantOfferModels.ValorantModel.find({ sellerId: fetchedUserId._id, active: true }).exec()
         ]);
         
 
@@ -221,13 +221,21 @@ interface SoldOfferBody{
 
 export const createSoldOffer:RequestHandler<unknown,unknown,SoldOfferBody,unknown> = async (req,res,next)=>{
 const buyerId = req.session.userId
-const {buyAmount:quantity,serviceName,categoryName,sellerId,currency,description,price,title, _id:offerId} = req.body
-let boughtOfferReady= false
+const {buyAmount:quantity,serviceName, _id:offerId} = req.body ?? {}
 
 try {
 
-    if(!buyerId || !offerId || !quantity || !categoryName ||!serviceName ||!sellerId ||!currency ||!description ||!price ||!title){
-        throw createHttpError(404,"soldOffer missing parameters")
+    if (!buyerId) {
+        throw createHttpError(401, "User not authenticated")
+    }
+    if (typeof offerId !== "string" || !isObjectIdOrHexString(offerId)) {
+        throw createHttpError(400, "Invalid offer ID")
+    }
+    if (typeof serviceName !== "string" || !serviceName) {
+        throw createHttpError(400, "Invalid service")
+    }
+    if (!Number.isSafeInteger(quantity) || quantity < 1) {
+        throw createHttpError(400, "Quantity must be a positive integer")
     }
 
 
@@ -249,54 +257,65 @@ try {
     if(!offerModel){
         throw createHttpError(400,"createSoldOffer, stock kontrol fetch için offerModel yok")
     }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const boughtOffer= await offerModel.findById(offerId) as any
-    if(!boughtOffer){
-        throw createHttpError(400,"satın alınmak istenen offer yok")
-    }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    if(boughtOffer.stock && (quantity>boughtOffer.stock)){
-        throw createHttpError(400,"satın alınmak istenen miktar stokta yok")
-    }else{
-        boughtOffer.stock= boughtOffer.stock-quantity
-        boughtOfferReady = true
-    }
+    const newSoldOffer = await offerModel.db.transaction(async (session) => {
+        const boughtOffer = await offerModel.findOneAndUpdate(
+            {
+                _id: offerId,
+                active: true,
+                sellerId: { $ne: buyerId },
+                stock: { $gte: quantity },
+            },
+            {
+                $inc: { stock: -quantity },
+            },
+            {
+                new: true,
+                session,
+            }
+        );
 
-    //YENİ CATEGORY YA DA SERVICE EKLEDİKCE OFFERDETAILS'A FAZLALIĞI EKLEMEYİ UNUTMA
-    //ekstra offerDetails'a eklenicek şeyleri bu satır alına yazıyorum:
-    //server, rank, champions, skins, deliveryTime, stock, desiredRank, serviceType, agents, 
+        if (!boughtOffer) {
+            throw createHttpError(409, "Offer unavailable or insufficient stock");
+        }
 
-    const newSoldOffer= await soldOfferModel.create({
-        buyerId: buyerId,
-        quantity: quantity,
-        categoryName: categoryName,
-        serviceName: serviceName,
-        sellerId: sellerId,
-        currency: currency,
-        description: description,
-        unitPrice: price,
-        totalAmount: price*quantity,
-        title: title,
-        offerDetails:{
-            server: req.body.server || "",
-            rank: req.body.rank || "",
-            champions: req.body.champions ?? "",
-            skins: req.body.skins ?? "",
-            deliveryTime: req.body.deliveryTime ?? "",
-            stock: boughtOffer.stock ?? "",
-            desiredRank: req.body.desiredRank || "",
-            serviceType: req.body.serviceType || "",
-            agents: req.body.agents ?? "",
-        },
-        offerCredentials:[]
-        
-    })
+        if (!Number.isFinite(boughtOffer.price) || boughtOffer.price <= 0 || !Number.isFinite(boughtOffer.price * quantity)) {
+            throw createHttpError(400, "Invalid offer price");
+        }
 
-    if(boughtOfferReady && newSoldOffer){ //SOLDOFFER CREATE EDİLİRKEN HATA OLURSA BOŞUNA STOCKTAN ÜRÜN EKSİLTMEMEK İÇİN AYIRDIM
-        await boughtOffer.save()
-    }
+        if (!Number.isSafeInteger(boughtOffer.stock)) {
+            throw createHttpError(400, "Invalid offer stock");
+        }
 
-    const sellerSocketId = userSocketMap.get(sellerId)
+        const [order] = await soldOfferModel.create([{
+            buyerId,
+            quantity,
+            categoryName: boughtOffer.categoryName,
+            serviceName: boughtOffer.serviceName,
+            sellerId: boughtOffer.sellerId,
+            currency: boughtOffer.currency,
+            description: boughtOffer.description,
+            unitPrice: boughtOffer.price,
+            totalAmount: boughtOffer.price * quantity,
+            title: boughtOffer.title,
+            offerDetails: {
+                server: boughtOffer.server ?? "",
+                rank: boughtOffer.rank ?? "",
+                champions: boughtOffer.champions ?? "",
+                skins: boughtOffer.skins ?? "",
+                deliveryTime: boughtOffer.deliveryTime ?? "",
+                stock: boughtOffer.stock,
+                desiredRank: boughtOffer.desiredRank ?? "",
+                serviceType: boughtOffer.serviceType ?? "",
+                agents: boughtOffer.agents ?? "",
+            },
+            offerCredentials: [],
+        }], { session });
+
+        await markOfferForSearchSync(boughtOffer._id, boughtOffer.serviceName, session);
+        return order;
+    }, { readPreference: "primary" });
+
+    const sellerSocketId = userSocketMap.get(newSoldOffer.sellerId.toString())
     const message = "ürün satıldı kanks"
     if(sellerSocketId){
         sellerSocketId.forEach(eachSocketId=>
@@ -316,6 +335,7 @@ try {
 export const fetchSoldOffers:RequestHandler= async(req,res,next)=>{
     const userId = req.session.userId
     try {
+        if (!userId) throw createHttpError(401, "User not authenticated");
         const fetchedSoldOffers = await soldOfferModel.find({sellerId:userId})
         res.status(200).json(fetchedSoldOffers)
     } catch (error) {
@@ -326,6 +346,7 @@ export const fetchSoldOffers:RequestHandler= async(req,res,next)=>{
 export const fetchBoughtOffers:RequestHandler= async(req,res,next)=>{
     const userId = req.session.userId
     try {
+        if (!userId) throw createHttpError(401, "User not authenticated");
         const fetchedBoughtOffers = await soldOfferModel.find({buyerId:userId})
         res.status(200).json(fetchedBoughtOffers)
     } catch (error) {
@@ -334,13 +355,28 @@ export const fetchBoughtOffers:RequestHandler= async(req,res,next)=>{
 }
 
 //USERPROFILE ICIN SOLDOFFERFETCH
+const publicReviewFields = {
+    _id: 1,
+    title: 1,
+    sellerId: 1,
+    buyerId: 1,
+    sellerRating: 1,
+    sellerComment: 1,
+    buyerRating: 1,
+    buyerComment: 1,
+} as const;
+
 interface fetchSoldOffersWithIdQuery{
     userId: string
 }
 export const fetchSoldOffersWithId:RequestHandler<unknown,unknown,unknown,fetchSoldOffersWithIdQuery>= async(req,res,next)=>{
     const userId = req.query.userId
     try {
+        if (typeof userId !== "string" || !isObjectIdOrHexString(userId)) {
+            throw createHttpError(400, "Invalid user ID")
+        }
         const fetchedSoldOffers = await soldOfferModel.find({sellerId:userId, stage: { $in: ["completed", "confirmed"]}})
+            .select(publicReviewFields)
         res.status(200).json(fetchedSoldOffers)
     } catch (error) {
         next(error)
@@ -350,7 +386,11 @@ export const fetchSoldOffersWithId:RequestHandler<unknown,unknown,unknown,fetchS
 export const fetchBoughtOffersWithId:RequestHandler<unknown,unknown,unknown,fetchSoldOffersWithIdQuery>= async(req,res,next)=>{
     const userId = req.query.userId
     try {
+        if (typeof userId !== "string" || !isObjectIdOrHexString(userId)) {
+            throw createHttpError(400, "Invalid user ID")
+        }
         const fetchedBoughtOffers = await soldOfferModel.find({buyerId:userId, stage:{ $in: ["completed", "confirmed"]}})
+            .select(publicReviewFields)
         res.status(200).json(fetchedBoughtOffers)
     } catch (error) {
         next(error)
@@ -364,8 +404,21 @@ interface fetchSoldOfferWithIdQuery{
 }
 export const fetchSoldOfferWithId:RequestHandler<unknown,unknown,unknown,fetchSoldOfferWithIdQuery>= async(req,res,next)=>{
     const offerId = req.query._id
+    const userId = req.session.userId
     try {
-        const fetchedBoughtOffer = await soldOfferModel.findById(offerId)
+        if (!userId) {
+            throw createHttpError(401, "User not authenticated")
+        }
+        if (typeof offerId !== "string" || !isObjectIdOrHexString(offerId)) {
+            throw createHttpError(400, "Invalid order ID")
+        }
+        const fetchedBoughtOffer = await soldOfferModel.findOne({
+            _id: offerId,
+            $or: [{sellerId: userId}, {buyerId: userId}],
+        })
+        if (!fetchedBoughtOffer) {
+            throw createHttpError(404, "Order not found")
+        }
         res.status(200).json(fetchedBoughtOffer)
     } catch (error) {
         next(error)
@@ -375,6 +428,7 @@ export const fetchSoldOfferWithId:RequestHandler<unknown,unknown,unknown,fetchSo
 export const setSeenAllTrue:RequestHandler= async(req,res,next)=>{
     const userId = req.session.userId
     try {
+        if (!userId) throw createHttpError(401, "User not authenticated");
         const fetchedSoldOffers = await soldOfferModel.find({sellerId:userId, seenBySeller:false})
         const fetchedBoughtOffers = await soldOfferModel.find({buyerId:userId, seenByBuyer:false})
 
@@ -418,37 +472,38 @@ interface SoldOfferCredentials{
     offerCredentials: SoldOfferForm,
     soldOfferId:string
 }
-export const setSoldOfferCredentials:RequestHandler<unknown,unknown,SoldOfferCredentials,unknown> = async(req,res,next) =>{
-    const sellerId = req.session.userId
-    const credentials = req.body.offerCredentials.offerCredentials
-    const soldOfferId = req.body.soldOfferId
-        try {
-        if(!sellerId || !credentials || !soldOfferId){
-            throw createHttpError(404,"setSoldOfferCredentials parametre yok")}
-
-   
-        // const fetchedSoldOffer = await soldOfferModel.findOneAndUpdate({sellerId:sellerId, _id:soldOfferId},{$set:{credentials}}, // $set olmadan çalışmadı çünkü mongoose key falan algılıyomuş, mk $set'i de array kabul etmiyomuş  {credentials} yaptım
-        //     {
-        //     new: true
-        // }) 
-
-        const fetchedSoldOffer = await soldOfferModel.findOne({sellerId:sellerId, _id:soldOfferId})
-
-        if(fetchedSoldOffer?.stage !=="preparing"){
-            throw createHttpError(404,"setSoldOfferCredentials parametre yok")
+export const setSoldOfferCredentials: RequestHandler<unknown, unknown, SoldOfferCredentials, unknown> = async (req, res, next) => {
+    try {
+        const sellerId = req.session.userId;
+        if (!sellerId) throw createHttpError(401, "User not authenticated");
+        const credentials = req.body?.offerCredentials?.offerCredentials;
+        const soldOfferId = req.body?.soldOfferId;
+        if (typeof soldOfferId !== "string" || !isObjectIdOrHexString(soldOfferId) ||
+            !Array.isArray(credentials) || credentials.length < 1 || credentials.length > 100) {
+            throw createHttpError(400, "Invalid delivery data");
         }
-
-        if(fetchedSoldOffer){
-            fetchedSoldOffer.offerCredentials = credentials
-            await fetchedSoldOffer?.save()
-        }
-
-        res.status(200).json(fetchedSoldOffer)
-
-    } catch (error) {
-        next(error)
-    }
-}
+        const fields = ["accountId", "accountPassword", "email", "emailPassword", "serviceConfirm", "code", "extraNotes"];
+        const safeCredentials = credentials.map(row => {
+            if (!row || typeof row !== "object" || Array.isArray(row)) throw createHttpError(400, "Invalid delivery data");
+            const safe: Record<string, string> = {};
+            for (const field of fields) {
+                const value = row[field as keyof typeof row];
+                if (value !== undefined) {
+                    if (typeof value !== "string" || value.length > 10000) throw createHttpError(400, "Invalid delivery field");
+                    safe[field] = value;
+                }
+            }
+            return safe;
+        });
+        const order = await soldOfferModel.findOneAndUpdate(
+            { _id: soldOfferId, sellerId, stage: "preparing" },
+            { $set: { offerCredentials: safeCredentials } },
+            { new: true, runValidators: true },
+        ).exec();
+        if (!order) throw createHttpError(404, "Order unavailable for delivery");
+        res.status(200).json(order);
+    } catch (error) { next(error); }
+};
 
 interface editSoldOfferRatingBody{
     
@@ -456,153 +511,114 @@ interface editSoldOfferRatingBody{
     soldOfferId:string
 }
 
-export const editSoldOfferRating:RequestHandler<unknown,unknown,editSoldOfferRatingBody,unknown> = async(req,res,next) =>{
-    const userId = req.session.userId
-    const ratingData = req.body.ratingData
-    const soldOfferId = req.body.soldOfferId
-        try {
-        if(!userId || !ratingData || !soldOfferId){
-            throw createHttpError(404,"editSoldOfferRating parametre yok")}
-
-        const fetchedSoldOffer = await soldOfferModel.findById(soldOfferId)
-        if(!fetchedSoldOffer){
-            throw createHttpError(400,"fetchedSoldOffer undefined")
+export const editSoldOfferRating: RequestHandler<unknown, unknown, editSoldOfferRatingBody, unknown> = async (req, res, next) => {
+    try {
+        const userId = req.session.userId;
+        if (!userId) throw createHttpError(401, "User not authenticated");
+        const { soldOfferId, ratingData } = req.body ?? {};
+        if (typeof soldOfferId !== "string" || !isObjectIdOrHexString(soldOfferId) ||
+            !ratingData || !["positive", "negative"].includes(ratingData.rating) ||
+            typeof ratingData.comment !== "string" || ratingData.comment.length > 5000) {
+            throw createHttpError(400, "Invalid rating");
         }
+        const order = await soldOfferModel.findOne({ _id: soldOfferId, $or: [{ sellerId: userId }, { buyerId: userId }] }).exec();
+        if (!order) throw createHttpError(404, "Order not found");
+        const deadline = new Date(order.createdAt);
+        deadline.setMonth(deadline.getMonth() + 1);
+        if (deadline.getTime() < Date.now()) throw createHttpError(409, "Rating edit deadline passed");
+        const seller = order.sellerId.toString() === userId.toString();
+        const actor = seller ? "sellerId" : "buyerId";
+        const flag = seller ? "sellerEditedRating" : "buyerEditedRating";
+        const rating = seller ? "buyerRating" : "sellerRating";
+        const comment = seller ? "buyerComment" : "sellerComment";
+        const updated = await soldOfferModel.findOneAndUpdate({
+            _id: soldOfferId, [actor]: userId, [flag]: false,
+            stage: { $in: ["confirmed", "completed"] },
+        }, { $set: { [rating]: ratingData.rating, [comment]: ratingData.comment, [flag]: true } }, { new: true, runValidators: true }).exec();
+        if (!updated) throw createHttpError(409, "Rating already edited or order unavailable");
+        res.status(200).json(true);
+    } catch (error) { next(error); }
+};
 
-        const currentDate = new Date()
-        const editDeadlineDate= new Date(fetchedSoldOffer.createdAt)
-        editDeadlineDate.setMonth(editDeadlineDate.getMonth() +1)
-
-        if((editDeadlineDate.getTime() - currentDate.getTime()) <0){
-            throw createHttpError(400,"editlemek için 1 aylık izin verilen süre doldu")
-        }
-
-        if(fetchedSoldOffer?.stage !== ("confirmed") && fetchedSoldOffer?.stage !== "completed"){             
-            throw createHttpError(404,"editSoldOfferRating stage error")
-        }
-        
-        if(fetchedSoldOffer.sellerId.toString()===userId.toString()){
-            if(fetchedSoldOffer.sellerEditedRating===true){
-                throw createHttpError(400,"rating daha önce editlenmiş")
-            }
-            fetchedSoldOffer.buyerRating = ratingData.rating
-            fetchedSoldOffer.buyerComment = ratingData.comment
-            fetchedSoldOffer.sellerEditedRating = true
-            console.log("if girdi")
-            await fetchedSoldOffer.save()
-            console.log("if .save sonrası")
-        }
-        else if(fetchedSoldOffer.buyerId.toString()===userId.toString()){
-            if(fetchedSoldOffer.buyerEditedRating===true){
-                throw createHttpError(400,"rating daha önce editlenmiş")
-            }
-            fetchedSoldOffer.sellerRating = ratingData.rating
-            fetchedSoldOffer.sellerComment = ratingData.comment
-            fetchedSoldOffer.buyerEditedRating = true
-            console.log("else if girdi")
-            
-            await fetchedSoldOffer.save()
-            console.log("else if .save sonrası")
-        }
-        else{
-            throw createHttpError(400,"userId eşleşmiyor")
-        }
-
-        res.status(200).json(true)
-
-    } catch (error) {
-        next(error)
-    }
-}
-
-interface SoldOfferBody{
+interface SetSoldOfferStageBody{
     soldOfferId:string
     offerStage:string
 }
-export const setSoldOfferStage:RequestHandler<unknown,unknown,SoldOfferBody,unknown> = async(req,res,next) =>{
-    const sellerOrBuyerId = req.session.userId //iki tarafın da kullanması için yaptım, satıcı ve alıcının stage değişiklikleri belli, farklı biri olursa sessiondaki idleri uyuşmucağı için soldOffer bulanamıcak
-    const soldOfferId = req.body.soldOfferId
-    const stage = req.body.offerStage
-        try {
-        if(!sellerOrBuyerId || !soldOfferId || !stage){
-            throw createHttpError(404,"setSoldOfferStage parametre yok")}
+export const setSoldOfferStage:RequestHandler<unknown,unknown,SetSoldOfferStageBody,unknown> = async(req,res,next) =>{
+    try {
+        const userId = req.session.userId;
+        const soldOfferId = req.body?.soldOfferId;
+        const stage = req.body?.offerStage;
 
-
-        if(stage==="preparing"|| stage=== "ready"){
-            const fetchedSoldOffer = await soldOfferModel.findOne({sellerId:sellerOrBuyerId, _id:soldOfferId})
-
-            // if(fetchedSoldOffer){
-            //     fetchedSoldOffer.stage = stage
-            //     await fetchedSoldOffer?.save()
-            // }
-
-            // res.status(200).json(fetchedSoldOffer)
-
-            if(fetchedSoldOffer){                               //neye set olacağını direkt belirledim, böyle daha safe olur belki
-                if(fetchedSoldOffer.stage ==="pending"){
-                    fetchedSoldOffer.stage = "preparing"
-                    await fetchedSoldOffer?.save()
-                }
-                
-                else if(fetchedSoldOffer.stage ==="preparing"){
-                    fetchedSoldOffer.stage = "ready"
-                    fetchedSoldOffer.seenByBuyer = false
-                    await fetchedSoldOffer?.save()
-
-                    const buyerId =fetchedSoldOffer.buyerId.toString()
-                    const buyerSocketId = userSocketMap.get(buyerId)
-                    const message = "satın aldığın ürünün bilgileri satıcı tarafından hazırlandı"
-                    if(buyerSocketId){
-                        buyerSocketId.forEach(eachSocketId =>
-                            io.to(eachSocketId).emit("boughtOfferNotificationForBuyerFromServer",{
-                                message,
-                                fetchedSoldOffer
-                            })
-                        )
-                    
-            }
-                }
-            }
-
-            res.status(200).json(fetchedSoldOffer)
-        }else if(stage==="viewed"|| stage=== "confirmed" || stage=== "canceled"){
-            const fetchedSoldOffer = await soldOfferModel.findOne({buyerId:sellerOrBuyerId, _id:soldOfferId})
-
-            if(fetchedSoldOffer){
-                if(stage==="viewed"){
-                    fetchedSoldOffer.stage = stage
-                    await fetchedSoldOffer?.save()
-                }
-                else if(stage==="canceled"){
-                    fetchedSoldOffer.stage = stage
-                    fetchedSoldOffer.seenBySeller = false
-                    await fetchedSoldOffer?.save()
-
-                    const sellerSocketId = userSocketMap.get(fetchedSoldOffer.sellerId.toString())
-                    const message = "sattığın ürün cancellandı"
-                    if(sellerSocketId){
-                        sellerSocketId.forEach(eachSocketId=>
-                            io.to(eachSocketId).emit("canceledOfferNotificationForSellerFromServer",{
-                        message,
-                        fetchedSoldOffer
-                            })
-                        )
-                    }
-
-                }
-                else if(stage==="confirmed"){
-                    fetchedSoldOffer.stage = stage
-                    const now = new Date()
-                    fetchedSoldOffer.confirmedAt = now
-                    await fetchedSoldOffer?.save()
-                }
-            }
-            
-           
-
-            res.status(200).json(fetchedSoldOffer)
+        if (!userId) {
+            throw createHttpError(401, "User not authenticated");
+        }
+        if (typeof soldOfferId !== "string" || !isObjectIdOrHexString(soldOfferId)) {
+            throw createHttpError(400, "Invalid order ID");
         }
 
+        const transitions = {
+            preparing: { from: "pending", actor: "sellerId" },
+            ready: { from: "preparing", actor: "sellerId" },
+            viewed: { from: "ready", actor: "buyerId" },
+            confirmed: { from: "viewed", actor: "buyerId" },
+            canceled: { from: "confirmed", actor: "buyerId" },
+        } as const;
+
+        if (typeof stage !== "string" || !Object.prototype.hasOwnProperty.call(transitions, stage)) {
+            throw createHttpError(400, "Invalid order stage");
+        }
+
+        const transition = transitions[stage as keyof typeof transitions];
+        const ownerFilter = { _id: soldOfferId, [transition.actor]: userId };
+        const changes: {
+            stage: string;
+            seenByBuyer?: boolean;
+            seenBySeller?: boolean;
+            confirmedAt?: Date;
+        } = { stage };
+
+        if (stage === "ready") changes.seenByBuyer = false;
+        if (stage === "canceled") changes.seenBySeller = false;
+        if (stage === "confirmed") changes.confirmedAt = new Date();
+
+        const fetchedSoldOffer = await soldOfferModel.findOneAndUpdate(
+            { ...ownerFilter, stage: transition.from },
+            { $set: changes },
+            { new: true, runValidators: true }
+        ).exec();
+
+        if (!fetchedSoldOffer) {
+            const currentOffer = await soldOfferModel.findOne(ownerFilter).exec();
+            if (!currentOffer) {
+                throw createHttpError(404, "Order not found");
+            }
+            // A repeated request for the current stage must not update dates or notify again.
+            if (currentOffer.stage === stage) {
+                res.status(200).json(currentOffer);
+                return;
+            }
+            throw createHttpError(409, "Order stage changed or transition is not allowed");
+        }
+
+        if (stage === "ready" || stage === "canceled") {
+            const targetUserId = stage === "ready"
+                ? fetchedSoldOffer.buyerId.toString()
+                : fetchedSoldOffer.sellerId.toString();
+            const targetSockets = userSocketMap.get(targetUserId);
+            const event = stage === "ready"
+                ? "boughtOfferNotificationForBuyerFromServer"
+                : "canceledOfferNotificationForSellerFromServer";
+            const message = stage === "ready"
+                ? "satın aldığın ürünün bilgileri satıcı tarafından hazırlandı"
+                : "sattığın ürün cancellandı";
+
+            targetSockets?.forEach(socketId => {
+                io.to(socketId).emit(event, { message, fetchedSoldOffer });
+            });
+        }
+
+        res.status(200).json(fetchedSoldOffer);
     } catch (error) {
         next(error)
     }
@@ -612,33 +628,33 @@ export const setSoldOfferStage:RequestHandler<unknown,unknown,SoldOfferBody,unkn
 //soldOfferslarda confirmed olanlar uygunsa completed yapma, postman üzerinden
 export const setSoldOffersToComplited:RequestHandler = async(req,res,next)=>{
     try {
-        const soldOffers = await soldOfferModel.find({stage:"confirmed"})
-        if(!soldOffers){
-            throw createHttpError(400,"setSoldOffersToComplited soldOffers boş")
-        }
-        const now = new Date()
-        
-        const Account=  Promise.all(soldOffers.filter(e=>e.serviceName.replace(`${e.categoryName}`,"")==="Account").map(async(soldOffer)=>{
-            if(soldOffer.confirmedAt){
-                if((now.getTime() - soldOffer.confirmedAt?.getTime()) > 1209600000){
-                    soldOffer.stage= "completed"
-                    await soldOffer.save()
-                    return(soldOffer)
+        const cutoff = new Date(
+            Date.now() - 14 * 24 * 60 * 60 * 1000
+        );
+
+        await soldOfferModel.updateMany(
+            {
+                stage: "confirmed",
+                $or: [
+                    {
+                        $expr: {
+                            $ne: [
+                                "$serviceName",
+                                { $concat: ["$categoryName", "Account"] },
+                            ],
+                        },
+                    },
+                    {
+                        confirmedAt: { $lt: cutoff },
+                    },
+                ],
+            },
+            {
+                $set: { stage: "completed" },
             }
-            }
-        }))  
+        );
 
-        const others=  Promise.all(soldOffers.filter(e=>e.serviceName.replace(`${e.categoryName}`,"")!=="Account").map(async(soldOffer)=>{
-            soldOffer.stage= "completed"
-            await soldOffer.save()
-            return(soldOffer)
-            
-        }))  
-
-        console.log(Account)
-        console.log(others)
-
-        res.status(200).json(true)
+        res.status(200).json(true);
     } catch (error) {
         next(error)
     }

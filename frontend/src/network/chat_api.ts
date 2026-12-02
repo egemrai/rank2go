@@ -37,8 +37,11 @@ export async function sendMessage(credentials:any) {
     return response.json()
 }
 
-export async function setSeenByReceiverTrue(conversationId:string) {
-    const response =  await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/chat/setSeenByReceiverTrue/?conversationId=` + conversationId,{credentials: "include"})
+export async function setSeenByReceiverTrue(conversationId:string): Promise<{ messageIds: string[] }> {
+    const response =  await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/chat/setSeenByReceiverTrue/?conversationId=` + conversationId,{
+        method: "POST",
+        credentials: "include",
+    })
     return response.json()
 }
 

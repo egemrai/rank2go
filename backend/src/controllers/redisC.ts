@@ -9,10 +9,13 @@ interface getDLQJobsBody{
 }
 export const getDLQJobs:RequestHandler<unknown,unknown,getDLQJobsBody,unknown> = async (req,res,next)=>{
     try {
-        const queueName = req.body.queueName
+        const queueName = req.body?.queueName;
+        if (typeof queueName !== "string" || !Object.prototype.hasOwnProperty.call(redisQueueMap, queueName)) {
+            throw createHttpError(400, "Invalid queue");
+        }
         const queue = redisQueueMap[queueName]
 
-        if(!queue) throw createHttpError(500, 'getDLQJobs queue error')
+        if(!queue) throw createHttpError(500, 'Queue unavailable')
 
         const failedJobs = await queue.getFailed()
 
@@ -20,7 +23,6 @@ export const getDLQJobs:RequestHandler<unknown,unknown,getDLQJobsBody,unknown> =
             logger.info({
                 id: job.id,
                 name: job.name,
-                data: job.data,
                 reason: job.failedReason,
                 attemptsMade: job.attemptsMade
             })

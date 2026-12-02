@@ -1,8 +1,10 @@
 import { RequestHandler } from "express";
 import { Conversation as ConversationModel,Message as MessageModel } from "../models/chat";
 import createHttpError from "http-errors";
+import { isObjectIdOrHexString } from "mongoose";
 import { io } from "../server";
 import { userSocketMap } from "../server";
+import UserModel from "../models/user";
 
 // interface Conversation{  //populate kullandığım için type'ı bu şekilde vermem gerekiyor
 //     participants:any
@@ -26,7 +28,7 @@ export const fetchAllConversations:RequestHandler= async(req, res, next) =>{
     const userId = req.session.userId
     try {
         if(!userId){
-            throw createHttpError(400,"userId yok")
+            throw createHttpError(401, "User not authenticated")
         } 
         
         const allConversations = await ConversationModel.find({participants:{$in:[userId]}}).populate({
@@ -49,81 +51,63 @@ interface setSeenByReceiverTrueQuery{
 }
 
 export const setSeenByReceiverTrue:RequestHandler<unknown,unknown,unknown,setSeenByReceiverTrueQuery>= async(req, res, next) =>{
-    const receiverId = req.session.userId
-    const conversationId = req.query.conversationId
     try {
-        if(!receiverId){
-            throw createHttpError(400,"setSeenByReceiverTrue receiverId yok")
-        } 
-        if(!conversationId){
-            throw createHttpError(400,"setSeenByReceiverTrue conversationId yok")
-        } 
-        
-        const conversation = await ConversationModel.findById(conversationId).populate("messages").lean()
+        const receiverId = req.session.userId;
+        const conversationId = req.query.conversationId;
+
+        if (!receiverId) {
+            throw createHttpError(401, "User not authenticated");
+        }
+        if (typeof conversationId !== "string" || !isObjectIdOrHexString(conversationId)) {
+            throw createHttpError(400, "Invalid conversation ID");
+        }
+
+        const conversation = await ConversationModel.findOne({
+            _id: conversationId,
+            participants: receiverId,
+        })
+            .select("participants messages")
+            .lean()
+            .exec();
 
         if (!conversation) {
-            throw createHttpError(404, "setSeenByReceiverTrue conversation yok")
+            throw createHttpError(404, "Conversation not found");
         }
-        
-        const senderId = conversation.participants.find((participant)=>{
-            if(participant._id.toString() !== receiverId.toString()){
-                return participant._id
+
+        const senderId = conversation.participants.find(
+            participant => participant.toString() !== receiverId.toString()
+        );
+        if (!senderId) {
+            throw createHttpError(404, "Conversation participant not found");
+        }
+
+        const result = await MessageModel.updateMany(
+            {
+                _id: { $in: conversation.messages },
+                senderId,
+                receiverId,
+                seenByReceiver: false,
+            },
+            {
+                $set: { seenByReceiver: true },
             }
-        })
-        if(!senderId){
-            throw createHttpError(404, "setSeenByReceiverTrue senderId yok")
+        );
+
+        const messageIds = conversation.messages.map(id => id.toString());
+        if (result.modifiedCount > 0) {
+            const senderSockets = userSocketMap.get(senderId.toString());
+            senderSockets?.forEach(eachSocketId => {
+                io.to(eachSocketId).emit("socketSetSeenByReceiverTrue", {
+                    conversationId: conversation._id.toString(),
+                    messageSenderId: senderId.toString(),
+                    senderId: senderId.toString(),
+                    eachSocketId,
+                    messageIds,
+                });
+            });
         }
 
-
-        //Socket.emit kısmı
-        const receiverSockets = userSocketMap.get(senderId.toString())
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        function socketSetSeenByReceiverTrue(conversationId:any,messageSenderId:any){
-            if(receiverSockets){
-                receiverSockets.forEach(eachSocketId =>{
-                    io.to(eachSocketId).emit("socketSetSeenByReceiverTrue",{
-                        messageSenderId:messageSenderId,
-                        conversationId:conversationId,
-                        eachSocketId:eachSocketId,
-                        senderId:senderId
-                    })
-                })
-            }
-        }
-        
-        
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const unseenMessageIds = conversation?.messages.map((message:any)=>{
-            if(message.senderId!==receiverId && message.seenByReceiver===false){
-                
-                return message._id.toString()
-            }
-        })
-        
-
-        const cleanedMessageIds = unseenMessageIds.filter(Boolean) // görülmüş mesajlar ve gönderilen mesajlar filtrelenince geriye undefined mesaj idleri kalıyor, onları elemek için
-
-        if(!cleanedMessageIds){
-            throw createHttpError(400, "cleanedMessageIds yok")
-        }
-        const messages = await Promise.all(cleanedMessageIds.map(async (messageId:string)=>{
-            const message = await MessageModel.findById(messageId)
-            if(message){
-                message.seenByReceiver= true
-            }
-            return message
-        }))
-
-        //eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const lastResponse = await Promise.all(messages.map(async (message:any)=>{
-           return await message.save()
-        }))
-
-        if(lastResponse){
-            socketSetSeenByReceiverTrue(conversation._id,senderId.toString())
-        }
-        
-        res.status(200).json(true)
+        res.status(200).json({ messageIds });
     } catch (error) {
         next(error)
     }
@@ -133,22 +117,23 @@ export const setSeenByReceiverTrue:RequestHandler<unknown,unknown,unknown,setSee
 export const sendMessage:RequestHandler= async (req, res, next) => {
     const senderId = req.session.userId
     
-    const {message,receiverId,messageTemporaryId} = req.body
-    
     try {
+        const { message, receiverId, messageTemporaryId } = req.body ?? {};
         if(!senderId){
-            throw createHttpError(400,"sendMessage senderId eksik")
+            throw createHttpError(401, "User not authenticated")
         } 
-        if(!message){
+        if (typeof message !== "string" || !message.trim() || message.length > 10000) {
             throw createHttpError(400,"sendMessage message eksik")
         } 
-        if(!receiverId){
+        if (typeof receiverId !== "string" || !isObjectIdOrHexString(receiverId) || receiverId.toLowerCase() === senderId.toString()) {
             throw createHttpError(400,"sendMessage receiverId eksik")
         } 
-        if(!messageTemporaryId){
+        if (typeof messageTemporaryId !== "string" || !messageTemporaryId || messageTemporaryId.length > 100) {
             throw createHttpError(400,"sendMessage messageTemporaryId eksik")
         } 
         
+        if (!await UserModel.exists({ _id: receiverId })) throw createHttpError(404, "Receiver not found");
+
         let conversation = await ConversationModel.findOne({participants:{ $all: [senderId,receiverId]}})
         let startOfConversation = false
         if(!conversation){
@@ -169,7 +154,10 @@ export const sendMessage:RequestHandler= async (req, res, next) => {
             conversation.messages.push(newMessage._id)
         }
 
-        await Promise.all([conversation.save(),newMessage.save()])
+        await ConversationModel.db.transaction(async session => {
+            await newMessage.save({ session });
+            await conversation.save({ session });
+        });
 
         const fetchedConversation = await ConversationModel.findById(conversation._id).populate({path:"messages",
         populate:[

@@ -1,13 +1,32 @@
 import { Container } from "react-bootstrap"
-import { useLocation } from "react-router-dom"
+import { useLocation, useNavigate } from "react-router-dom"
 import OfferForm from "../serviceForms/OfferForm"
+import { useSelector } from "react-redux"
+import { RootState } from "../../store/store"
+import { useEffect } from "react"
+import { toast } from "react-toastify"
+
 
 const EditOfferPage = () => {
 
     const location = useLocation()
+    const navigate = useNavigate()
     // const searchParams = new URLSearchParams(location.search)
     
     const offer = location.state.offer
+    const user = useSelector((state: RootState) => state.user.user)
+
+    useEffect(()=>{
+        if(user && offer){
+            if(user._id !== offer.sellerId && user.role !== 'admin' ){
+                {toast.error("no access for this offer")}
+                navigate('/')
+            }
+        }
+    },[user,offer])
+
+
+
     // const offerId = location.state.id
     // const offerServiceName = location.state.serviceName
     // if(!offerId || !offerServiceName){

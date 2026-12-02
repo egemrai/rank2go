@@ -1,120 +1,75 @@
-import { useNavigate, useParams } from "react-router-dom"
-import style from "../../styles/UserProfilePage.module.css"
-import { Button, Card, Col, Container, Modal, ModalBody, Row } from "react-bootstrap"
-import React, { useEffect, useState } from "react"
-import * as OffersApi from "../../network/offers_api"
-import { SoldOffer } from "../../models/SoldOffer"
-import { UserProfileRatingBoughtOffer, UserProfileRatingSoldOffer } from "../UserProfileRatingSoldOffer"
+import { Navigate, useNavigate, useParams } from "react-router-dom";
+import style from "../../styles/UserProfilePage.module.css";
+import { Button, Card, Col, Container, Modal, ModalBody, Row } from "react-bootstrap";
+import React, { useEffect, useMemo, useState } from "react";
+import * as OffersApi from "../../network/offers_api";
+import { PublicReview } from "../../models/SoldOffer";
+import { OfferSmall } from "../../models/offerSmall";
+import { UserProfileRatingBoughtOffer, UserProfileRatingSoldOffer } from "../UserProfileRatingSoldOffer";
 
-interface userId_Time{
-    id:string
-    month: string
-    fullYear: string
+interface ProfileData {
+    username: string;
+    user: { id: string; month: number; fullYear: number };
+    offers: OfferSmall[];
+    reviews: PublicReview[];
 }
+const emptyOffers: OfferSmall[] = [];
+const emptyReviews: PublicReview[] = [];
 
-//bulunmayan username yazınca boş sayfaya gönder
-const UserProfilePage = ()=>{
-    const URLparams= useParams<{username: string}>()
-    const navigate = useNavigate()
+const UserProfilePage = () => {
+    const URLparams = useParams<{ username: string }>();
+    const username = URLparams.username ?? "";
+    const navigate = useNavigate();
+    const [profile, setProfile] = useState<ProfileData>();
+    const [failure, setFailure] = useState<{ username: string; message: string }>();
+    const [showRatingOffersModal, setShowRatingOffersModal] = useState(false);
+    const [ratingRowIndex, setRatingRowIndex] = useState("positive");
+    const [ratingSortIndex, setRatingSortIndex] = useState("all");
+    const [ratingOfferShowCount, setRatingOfferShowCount] = useState(1);
+    const current = profile?.username === username ? profile : undefined;
+    const user = current?.user;
+    const offers = current?.offers ?? emptyOffers;
+    const totalOffers = current?.reviews ?? emptyReviews;
+    const month = user ? new Intl.DateTimeFormat("en", { month: "long" }).format(new Date(2000, user.month, 1)) : "";
+    const allTimePositive = useMemo(() => totalOffers.filter(offer =>
+        (offer.sellerId === user?.id ? offer.sellerRating : offer.buyerRating) === "positive"), [totalOffers, user?.id]);
+    const allTimeNegative = useMemo(() => totalOffers.filter(offer =>
+        (offer.sellerId === user?.id ? offer.sellerRating : offer.buyerRating) === "negative"), [totalOffers, user?.id]);
+    const positivePercent = totalOffers.length ? allTimePositive.length * 100 / totalOffers.length : 0;
+    const negativePercent = totalOffers.length ? allTimeNegative.length * 100 / totalOffers.length : 0;
 
-    if(!URLparams.username){
-        navigate("/")
-        throw new Error("username yok")
-    }
-    const username= URLparams.username
-    //*****************************ALT SATIR ÖNEMLİ************************************************** */
-    //*****************************ALT SATIR ÖNEMLİ************************************************** */
-    //*****************************ALT SATIR ÖNEMLİ************************************************** */
-    //setUser, setSoldOffers VE setBoughtOffers RETURN'U GUVENLİK İÇİN SADECE ID TITLE RATING FALAN OLARAK AYARLA, FRONTENDE TÜM SOLDOFFER DATASI AKTARILMASIN ÇÜNKÜ USERPROFILE TÜM HERKESE AÇIK BİR SAFYA
-    const [offers, setOffers] = useState<any[]>([])
-    const [user, setUser] = useState<userId_Time>() //id month year komple burdan fetch ediyorum, usermodelde zaten id yanında createdAt var.
-    const [month, setMonth] = useState<string>() //month'u numberdan ay'a çevirmek için
-    const [boughtOffers, setBoughtOffers] = useState<SoldOffer[]>([])
-    const [soldOffers, setSoldOffers] = useState<SoldOffer[]>([])
-    const [totalOffers, setTotalOffers] = useState<SoldOffer[]>([])
-    const [allTimePositive, setAllTimePositive] = useState<SoldOffer[]>([])
-    const [allTimeNegative, setallTimeNegative] = useState<SoldOffer[]>([])
-    const [showRatingOffersModal, setShowRatingOffersModal] = useState<boolean>(false)
-    const [ratingRowIndex, setRatingRowIndex] = useState<string>("positive")
-    const [ratingSortIndex, setRatingSortIndex] = useState<string>("all")
-    const [ratingSoldOffersGrid, setRatingSoldOffersGrid] = useState<JSX.Element[]>([])
-    const [ratingOfferShowCount, setRatingOfferShowCount] = useState<number>(1)
-
-
-    const fetchOffers = async() =>{
-        try {
-            const fetchedOffers = await OffersApi.fetchOffersForUserProfile(username)
-             setOffers(fetchedOffers)
-        } catch (error) {
-            console.error(error)
-            alert("userProfile offer fetch error")
+    useEffect(() => {
+        let active = true;
+        setFailure(undefined);
+        setShowRatingOffersModal(false);
+        setRatingOfferShowCount(1);
+        setCurrentCategoryIndex(0);
+        setSelectedService("");
+        if (username) {
+            void (async () => {
+                try {
+                    const [userInfo, fetchedOffers] = await Promise.all([
+                        OffersApi.fetchUserIdByUsername(username), OffersApi.fetchOffersForUserProfile(username),
+                    ]);
+                    const [bought, sold] = await Promise.all([
+                        OffersApi.fetchBoughtOffersWithId(userInfo.id), OffersApi.fetchSoldOffersWithId(userInfo.id),
+                    ]);
+                    if (active) setProfile({ username, user: userInfo, offers: fetchedOffers, reviews: [...bought, ...sold] });
+                } catch (error) {
+                    if (active) setFailure({ username, message: error instanceof Error ? error.message : "Unable to load profile." });
+                }
+            })();
         }
-    }
-    
-    const fetchUserIdByUsername = async() =>{
-        try {
-            const fetchedUser = await OffersApi.fetchUserIdByUsername(username) 
-             setUser(fetchedUser)
-            const monthMap: Record<string, string> = {  //Month yazı çevirme kısmı data
-                "0": "January",
-                "1": "February",
-                "2": "March",
-                "3": "April",
-                "4": "May",
-                "5": "June",
-                "6": "July",
-                "7": "August",
-                "8": "September",
-                "9": "October",
-                "10": "November",
-                "11": "December"
-            }
-            setMonth(monthMap[fetchedUser.month]) // fetch ile number olarak gelen ay'ı, yazı değerine çevirdim
-        } catch (error) {
-            console.error(error)
-            alert("userProfile userId fetch error")
-        }
-    }
+        return () => { active = false; };
+    }, [username]);
 
-    const fetchSoldOffersForAll = async()=>{
-        try {
-            if(user){
-                const [fetchedBoughtOffers,fetchedSoldOffers] = await Promise.all(
-                    [await OffersApi.fetchBoughtOffersWithId(user?.id),
-                    await OffersApi.fetchSoldOffersWithId(user?.id)])
-                setBoughtOffers(fetchedBoughtOffers)
-                setSoldOffers(fetchedSoldOffers)
-                setTotalOffers([...fetchedBoughtOffers,...fetchedSoldOffers])
-                const positiveBoughtOffers = fetchedBoughtOffers.filter(soldOffer=>soldOffer.buyerRating==="positive")
-                const positiveSoldOffers = fetchedSoldOffers.filter(soldOffer=>soldOffer.sellerRating==="positive")
-                setAllTimePositive([...positiveBoughtOffers, ...positiveSoldOffers])
-                console.log("setAllTimePositive:",[...positiveBoughtOffers, ...positiveSoldOffers])
-                console.log("setAllTimePositive:",[...positiveBoughtOffers, ...positiveSoldOffers])
-                const negativeBoughtOffers = fetchedBoughtOffers.filter(soldOffer=>soldOffer.buyerRating==="negative")
-                const negativeSoldOffers = fetchedSoldOffers.filter(soldOffer=>soldOffer.sellerRating==="negative")
-                setallTimeNegative([...negativeBoughtOffers, ...negativeSoldOffers])
-                 console.log("setallTimeNegative:",[...negativeBoughtOffers, ...negativeSoldOffers])
-                 console.log("setallTimeNegative:",[...negativeBoughtOffers, ...negativeSoldOffers])
-            }
-        } catch (error) {
-            console.error(error)
-            alert("userProfile userId fetch error")
-        }
-    }
-    
-    useEffect(()=>{
-        document.body.style.backgroundColor= "#FAFAFA" //1 kere profile girince, diğer urller de gri oluyor, direkt sitenin document değişiyor komple
-        fetchOffers()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    },[])
+    useEffect(() => {
+        const previous = document.body.style.backgroundColor;
+        document.body.style.backgroundColor = "#FAFAFA";
+        return () => { document.body.style.backgroundColor = previous; };
+    }, []);
 
-    useEffect(()=>{
-        fetchUserIdByUsername()
-    },[])
-
-    useEffect(()=>{
-        fetchSoldOffersForAll()
-    },[user])
+    useEffect(() => { setRatingOfferShowCount(1); }, [ratingRowIndex, ratingSortIndex]);
 
     //CATEGORY KISMI
     const [clickIndex, setClickIndex]= useState(0)
@@ -122,6 +77,9 @@ const UserProfilePage = ()=>{
 
     useEffect(() => {//CATEGORY BAŞLANGIC DEĞER ATAMA KISMI, İLK CATEGORY DİREKT SEÇİLİYOR
         try {
+            setClickIndex(0);
+            setSelectedCategory(offers[0]?.categoryName ?? "");
+            setCurrentCategoryIndex(0);
             if (offers.length > 0) {
                 const firstCategory = offers[0].categoryName
                 setClickIndex(0)
@@ -191,17 +149,13 @@ function setServiceRow(){
     })
 
     useEffect(()=>{
-        if (selectedCategory !== "") {
-            setServiceRow()
-        }
+        setServiceRow()
     // eslint-disable-next-line react-hooks/exhaustive-deps
     },[selectedCategory,offers])
 
     //SERVICE TIKLAYINCA OFFERSPAGE GONDER
     function showOffers():void{
-        const navigateData: Record<string, string>= {category:`${selectedCategory}`,service:`${selectedService}`,usurname:`${username}`}
-        navigate("/category/" + selectedCategory +"/" + selectedService.replace(selectedCategory,"")+"/?page=1&username="+username,)
-        console.log(navigateData)
+        navigate("/category/" + selectedCategory +"/" + selectedService.replace(selectedCategory,"")+"/?page=1&username="+encodeURIComponent(username),)
     }
 
     useEffect(()=>{
@@ -211,106 +165,16 @@ function setServiceRow(){
     // eslint-disable-next-line react-hooks/exhaustive-deps
     },[selectedService])
 
-    //Ratıng SoldOffers Gösterme kısmı
-    function soldOfferRatingDalgası() {
-        const offersPerPAge = 1
-        
-        if(ratingRowIndex==="positive"){
-            if(ratingSortIndex==="seller"){
-                const ege = allTimePositive.filter(offer=> offer.sellerId=== user?.id).map((offer)=>{
-                    return(
-                        <UserProfileRatingSoldOffer 
-                        offer={offer}
-                        />
-                    )
-                }).slice(0,offersPerPAge*ratingOfferShowCount)
-                setRatingSoldOffersGrid(ege||[])
-            }      
-            else if(ratingSortIndex==="buyer"){
-                const ege = allTimePositive.filter(offer=> offer.buyerId=== user?.id).map((offer)=>{
-                    return(
-                        <UserProfileRatingBoughtOffer 
-                        offer={offer}
-                        />
-                    )
-                }).slice(0,offersPerPAge*ratingOfferShowCount)
-                setRatingSoldOffersGrid(ege||[])
-            }
-            else if(ratingSortIndex==="all"){
-                const ege = allTimePositive.map((offer)=>{
-                    if(offer.sellerId=== user?.id){
-                        return(
-                        <UserProfileRatingSoldOffer 
-                        offer={offer}
-                        />
-                    )
-                    }
-                    else if(offer.buyerId=== user?.id){
-                        return(
-                        <UserProfileRatingBoughtOffer 
-                        offer={offer}
-                        />
-                    )
-                    }
-                    else{
-                        return( <p>empty</p>)
-                    }
-                }).slice(0,offersPerPAge*ratingOfferShowCount)
-                setRatingSoldOffersGrid(ege||[])
-            }
-        }
+    const selectedRatings = (ratingRowIndex === "positive" ? allTimePositive : allTimeNegative).filter(offer =>
+        ratingSortIndex === "all" || (ratingSortIndex === "seller" ? offer.sellerId === user?.id : offer.buyerId === user?.id));
+    const ratingSoldOffersGrid = selectedRatings.slice(0, ratingOfferShowCount).map(offer =>
+        offer.sellerId === user?.id
+            ? <UserProfileRatingSoldOffer key={offer._id} offer={offer} />
+            : <UserProfileRatingBoughtOffer key={offer._id} offer={offer} />);
 
-        else if(ratingRowIndex==="negative"){
-            if(ratingSortIndex==="seller"){
-                const ege = allTimeNegative.filter(offer=> offer.sellerId=== user?.id).map((offer)=>{
-                    return(
-                        <UserProfileRatingSoldOffer 
-                        offer={offer}
-                        />
-                    )
-                }).slice(0,offersPerPAge*ratingOfferShowCount)
-                setRatingSoldOffersGrid(ege||[])
-            }      
-            else if(ratingSortIndex==="buyer"){
-                const ege = allTimeNegative.filter(offer=> offer.buyerId=== user?.id).map((offer)=>{
-                    return(
-                        <UserProfileRatingBoughtOffer 
-                        offer={offer}
-                        />
-                    )
-                }).slice(0,offersPerPAge*ratingOfferShowCount)
-                setRatingSoldOffersGrid(ege||[])
-            }
-            else if(ratingSortIndex==="all"){
-                const ege = allTimeNegative.map((offer)=>{
-                    if(offer.sellerId=== user?.id){
-                        return(
-                        <UserProfileRatingSoldOffer 
-                        offer={offer}
-                        />
-                    )
-                    }
-                    else if(offer.buyerId=== user?.id){
-                        return(
-                        <UserProfileRatingBoughtOffer 
-                        offer={offer}
-                        />
-                    )
-                    }
-                    else{
-                        return( <p>empty</p>)
-                    }
-                }).slice(0,offersPerPAge*ratingOfferShowCount)
-                setRatingSoldOffersGrid(ege||[])
-            }
-        }
-    }
-
-    useEffect(()=>{
-        
-         soldOfferRatingDalgası()
-
-    },[offers,ratingRowIndex,ratingSortIndex,ratingOfferShowCount])
+    if (!username) return <Navigate to="/" replace />;
+    if (failure?.username === username) return <Container><p role="alert">{failure.message}</p></Container>;
+    if (!current) return <Container><p>Loading profile...</p></Container>;
 
     return(
         <>
@@ -349,11 +213,11 @@ function setServiceRow(){
                             </div>
                             <div className={`${style.dateDiv}`}>
                                 <div className={`${style.text_green}`}>  {/* totaloffers alltimepositive*/}
-                                    <p onClick={()=>{setShowRatingOffersModal(true);setRatingRowIndex("positive")}}>{((allTimePositive.length*100)/totalOffers.length).toFixed(2)}%</p>
+                                    <p onClick={()=>{setShowRatingOffersModal(true);setRatingRowIndex("positive")}}>{positivePercent.toFixed(2)}%</p>
                                     
                                 </div>
                                 <div className={`${style.text_red}`}>
-                                    <p onClick={()=>{setShowRatingOffersModal(true);setRatingRowIndex("negative")}}>{(100-((allTimePositive.length*100)/totalOffers.length)).toFixed(2)}%</p>
+                                    <p onClick={()=>{setShowRatingOffersModal(true);setRatingRowIndex("negative")}}>{negativePercent.toFixed(2)}%</p>
                                 </div>
                                 
                             </div>
@@ -443,24 +307,24 @@ function setServiceRow(){
                     <div className={`${style.allRadioDiv}`}>
                         <label className={`${style.ratingRadioDiv}`}>
                             <span>All</span> 
-                            <input onClick={()=>setRatingSortIndex("all")} className={`${style.radio}`} type="radio" name="rating" value="positive" />
+                            <input checked={ratingSortIndex === "all"} onChange={()=>setRatingSortIndex("all")} className={`${style.radio}`} type="radio" name="rating" value="positive" />
                         </label >
 
                         <label className={`${style.ratingRadioDiv}`}>
                             <span>As Seller</span>  
-                            <input onClick={()=>setRatingSortIndex("seller")} className={`${style.radio}`} type="radio" name="rating" value="positive" />
+                            <input checked={ratingSortIndex === "seller"} onChange={()=>setRatingSortIndex("seller")} className={`${style.radio}`} type="radio" name="rating" value="positive" />
                         </label>
 
                         <label className={`${style.ratingRadioDiv}`}>
                             <span>As Buyer</span> 
-                            <input onClick={()=>setRatingSortIndex("buyer")} className={`${style.radio}`} type="radio" name="rating" value="positive" />
+                            <input checked={ratingSortIndex === "buyer"} onChange={()=>setRatingSortIndex("buyer")} className={`${style.radio}`} type="radio" name="rating" value="positive" />
                         </label>
                     </div>
                     
                     {ratingSoldOffersGrid?.length >0
                     ?<>
                     {ratingSoldOffersGrid}
-                    <Button onClick={()=>setRatingOfferShowCount(e=>e+1)} className={`${style.serviceButtonMore4}`}>Show more</Button>
+                    {selectedRatings.length > ratingSoldOffersGrid.length && <Button onClick={()=>setRatingOfferShowCount(e=>e+1)} className={`${style.serviceButtonMore4}`}>Show more</Button>}
                     </>
                     :<p>empty</p>
                     }

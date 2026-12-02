@@ -6,7 +6,8 @@
     "start": "tsc && node dist/server.js",
     "dev": "nodemon src/server.ts",
     "worker:offer": "ts-node src/jobs/worker/offer.ts",
-    "build": "tsc"
+    "build": "tsc",
+    "test": "node --test --require ts-node/register/transpile-only tests/security.test.cjs tests/searchSync.test.cjs"
   },
   "keywords": [],
   "author": "",

@@ -3,8 +3,9 @@ import createHttpError from "http-errors";
 // import * as LolOfferModels from "../models/offers/lol"
 // import * as ValorantOfferModels from "../models/offers/valorant"
 // import { Model } from "mongoose";
-import logger from "../logger";
-import { offerQueue } from "../jobs/queue/offer";
+import { Error as MongooseError, isObjectIdOrHexString } from "mongoose";
+import UserModel from "../models/user";
+import { markOfferForSearchSync } from "../jobs/searchSync";
 import offerModelMap from "../utils/offerModelMap";
 
 
@@ -27,83 +28,101 @@ interface deleteOfferURLQUery{
     serviceName: string,
 }
 
-export const deleteOffer: RequestHandler<unknown,unknown,unknown,deleteOfferURLQUery> = async (req,res,next) => {
-    const userId= req.session.userId
-    const {serviceName, _id, sellerId} = req.query
-    
-    
-    const SelectedModel = offerModelMap[serviceName];
-
+export const deleteOffer: RequestHandler<unknown, unknown, unknown, deleteOfferURLQUery> = async (req, res, next) => {
     try {
-        if (!SelectedModel) {
-            throw createHttpError(400, `incorrent serviceName: ${serviceName}`);
-        }
-
-        if(userId?.toString()!==sellerId){
-            throw createHttpError(404, "user can't access this offer")
-        }
-        const offer = await SelectedModel.findById(_id).exec()
-
-        if(!offer){
-            throw createHttpError(404,"offer doesn't exist")
-        }
-
-        await offer.deleteOne()
-
-        //DELETE ES OFFER QUEUE EKLEME KISMI
-        await offerQueue.add('deleteOfferForES',{
-            offerId: _id.toString()
-        },{
-            attempts: 3,              // 3 deneme
-            backoff: {
-                type: "exponential",  // delayi 2 ile çarpıyor, 4 -> 8 ->16 
-                delay: 4000,               
-            },
-        })
-
-        res.sendStatus(204)
-
-    } catch (error) {
-        next(error)
-    }
-    
-}
+        const userId = req.session.userId;
+        if (!userId) throw createHttpError(401, "User not authenticated");
+        const { serviceName, _id } = req.query;
+        if (typeof serviceName !== "string" || !Object.prototype.hasOwnProperty.call(offerModelMap, serviceName) ||
+            typeof _id !== "string" || !isObjectIdOrHexString(_id)) throw createHttpError(400, "Invalid offer");
+        const selectedModel = offerModelMap[serviceName];
+        await selectedModel.db.transaction(async session => {
+            const offer = await selectedModel.findById(_id).session(session).exec();
+            if (!offer) throw createHttpError(404, "Offer not found");
+            if (offer.sellerId.toString() !== userId.toString()) throw createHttpError(403, "User can't access this offer");
+            await offer.deleteOne({ session });
+            await markOfferForSearchSync(offer._id, serviceName, session);
+        });
+        res.sendStatus(204);
+    } catch (error) { next(error); }
+};
 
 /*--------------------------CreateGenericOffer-----------------------------*/
 export const createOffer:RequestHandler = async(req,res,next)=>{
-    const userId = req.session.userId
-    const offerCredentials = req.body
-    const {categoryName,serviceName,...restOfOfferCredentials} = offerCredentials
-    const serviceNameForMongo = categoryName.concat(serviceName)
     try {
-        if(!categoryName && !serviceName && !userId) 
-            throw createHttpError(500,'createOffer missing credentials')
-        const offerCredentialsForMongo = {...restOfOfferCredentials}
-        offerCredentialsForMongo.categoryName = categoryName
-        offerCredentialsForMongo.serviceName = serviceNameForMongo
-        offerCredentialsForMongo.sellerId = userId
+        const userId = req.session.userId;
 
-        const selectedModel = offerModelMap[serviceNameForMongo]
-        if(!selectedModel) 
-            throw createHttpError(500,'createOffer missing selectedModel')
-        
-        const createdOffer = await selectedModel.create(offerCredentialsForMongo)
+        if (!userId) {
+            throw createHttpError(401, "User not authenticated");
+        }
 
-        //CREATE ES OFFER QUEUE EKLEME KISMI
-        await offerQueue.add('createOfferForES',{
-            offerId: createdOffer._id.toString(),
-            offerServiceName: serviceNameForMongo
-        },{
-            attempts: 3,              // 3 deneme
-            backoff: {
-                type: "exponential",  // delayi 2 ile çarpıyor, 4 -> 8 ->16 
-                delay: 4000,               
-            },
-        })
+        const credentials = req.body;
 
-        
-        res.status(200).json(createdOffer)
+        if (!credentials || typeof credentials !== "object" || Array.isArray(credentials)) {
+            throw createHttpError(400, "Invalid offer data");
+        }
+
+        const { categoryName, serviceName } = credentials;
+
+        if (typeof categoryName !== "string" || typeof serviceName !== "string") {
+            throw createHttpError(400, "Invalid category or service");
+        }
+
+        const modelName = categoryName + serviceName;
+
+        if (!Object.prototype.hasOwnProperty.call(offerModelMap, modelName)) {
+            throw createHttpError(400, "Invalid service");
+        }
+
+        const allowedFields = [
+            "title", "description", "price", "currency",
+            "server", "rank", "champions", "skins", "agents",
+            "deliveryTime", "stock", "desiredRank", "serviceType",
+            "duration", "value",
+        ];
+        const data: Record<string, unknown> = {};
+
+        for (const field of allowedFields) {
+            if (Object.prototype.hasOwnProperty.call(credentials, field)) {
+                const value = credentials[field];
+                data[field] = typeof value === "string" ? value.trim() : value;
+            }
+        }
+
+        data.categoryName = categoryName;
+        data.serviceName = modelName;
+        data.sellerId = userId;
+
+        for (const field of ["price", "stock"]) {
+            if (typeof data[field] !== "number" && typeof data[field] !== "string") {
+                throw createHttpError(400, `Invalid ${field}`);
+            }
+        }
+
+        const selectedModel = offerModelMap[modelName];
+        const offer = new selectedModel(data);
+        await offer.validate();
+
+        if (!Number.isFinite(offer.price) || offer.price <= 0) {
+            throw createHttpError(400, "Price must be greater than zero");
+        }
+
+        if (!Number.isSafeInteger(offer.stock) || offer.stock < 0) {
+            throw createHttpError(400, "Stock must be a non-negative integer");
+        }
+
+        const createdOffer = await selectedModel.db.transaction(async session => {
+            const created = await offer.save({ session });
+            await markOfferForSearchSync(created._id, modelName, session);
+            return created;
+        });
+
+        res.status(200).json(createdOffer);
     } catch (error) {
+        if (error instanceof MongooseError.ValidationError) {
+            next(createHttpError(400, "Invalid or missing offer fields"));
+            return;
+        }
         next(error)
     }
 }
@@ -119,55 +138,97 @@ interface EditOfferBody{
 }
 
 export const editOffer:RequestHandler<unknown,unknown,EditOfferBody,unknown> = async(req,res,next)=>{
-    const userId = req.session.userId
-    const offerCredentials = req.body.credentials
-    const {_id:offerId,sellerId} = req.body.editIdData
-
-    const {categoryName,serviceName,...restOfOfferCredentials} = offerCredentials
-    const serviceNameForMongo = categoryName.concat(serviceName)
     try {
-        if(!categoryName && !serviceName && !userId) 
-            throw createHttpError(500,'editOffer missing credentials')
-        if(userId!.toString()!==sellerId){
-            throw createHttpError(404,"User can't access this offer")
+        const userId = req.session.userId;
+
+        if (!userId) {
+            throw createHttpError(401, "User not authenticated");
         }
 
-        const selectedModel = offerModelMap[serviceNameForMongo]
-        if(!selectedModel){
-            throw createHttpError(500,'createOffer missing selectedModel')
+        const credentials = req.body?.credentials;
+        const offerId = req.body?.editIdData?._id;
+
+        if (
+            !credentials ||
+            typeof credentials !== "object" ||
+            Array.isArray(credentials)
+        ) {
+            throw createHttpError(400, "Invalid offer data");
         }
 
-        const offer = await selectedModel.findById(offerId).exec()
+        if (typeof offerId !== "string" || !isObjectIdOrHexString(offerId)) {
+            throw createHttpError(400, "Invalid offer ID");
+        }
 
-        
-        logger.debug({categoryName},'categoryName')
-        logger.debug({serviceName},'serviceName')
-        logger.debug({restOfOfferCredentials},'restOfOfferCredentials')
-        logger.debug({userId},'userId')
-        logger.debug({sellerId},'sellerId')
-        logger.debug({offerId},'offerId')
+        const { categoryName, serviceName } = credentials;
 
-        Object.entries(restOfOfferCredentials).forEach(([key,value])=>{
-            offer[key] = value
-        })
-        
-        const updatedLolAccountOffer = await offer.save()
+        if (
+            typeof categoryName !== "string" ||
+            typeof serviceName !== "string"
+        ) {
+            throw createHttpError(400, "Invalid category or service");
+        }
 
-        //EDIT ES OFFER QUEUE EKLEME KISMI  (overwrite ediyorum direkt offerı o yüzden create ile aynı)
-        await offerQueue.add('editOfferForES',{
-            offerId: offerId.toString(),
-            offerServiceName: serviceNameForMongo
-        },{
-            attempts: 3,              // 3 deneme
-            backoff: {
-                type: "exponential",  // delayi 2 ile çarpıyor, 4 -> 8 ->16 
-                delay: 4000,               
-            },
-        })
+        const modelName = categoryName + serviceName;
 
-        res.status(200).json(updatedLolAccountOffer)
+        if (!Object.prototype.hasOwnProperty.call(offerModelMap, modelName)) {
+            throw createHttpError(400, "Invalid service");
+        }
+
+        const selectedModel = offerModelMap[modelName];
+        const updatedOffer = await selectedModel.db.transaction(async session => {
+            const offer = await selectedModel.findById(offerId).session(session).exec();
+
+            if (!offer) {
+                throw createHttpError(404, "Offer not found");
+            }
+
+            if (offer.sellerId.toString() !== userId.toString()) {
+                const user = await UserModel.findById(userId)
+                    .select("role")
+                    .lean()
+                    .exec();
+
+                if (!user || user.role !== "admin") {
+                    throw createHttpError(403, "User can't access this offer");
+                }
+            }
+
+            const editableFields = [
+                "title", "description", "price", "currency", "active",
+                "server", "rank", "champions", "skins", "agents",
+                "deliveryTime", "stock", "desiredRank", "serviceType",
+                "duration", "value",
+            ];
+
+            for (const field of editableFields) {
+                if (Object.prototype.hasOwnProperty.call(credentials, field)) {
+                    const value = credentials[field];
+                    if (["price", "stock"].includes(field) && typeof value !== "string" && typeof value !== "number") {
+                        throw createHttpError(400, "Invalid price or stock");
+                    }
+                    if (field === "active" && typeof value !== "boolean") throw createHttpError(400, "Invalid active state");
+                    offer.set(field, typeof value === "string" ? value.trim() : value);
+                }
+            }
+
+            await offer.validate();
+            if (!Number.isFinite(offer.price) || offer.price <= 0 || !Number.isSafeInteger(offer.stock) || offer.stock < 0) {
+                throw createHttpError(400, "Invalid price or stock");
+            }
+            const updated = await offer.save({ session });
+            await markOfferForSearchSync(updated._id, modelName, session);
+            return updated;
+
+        });
+
+        res.status(200).json(updatedOffer);
 
     } catch (error) {
+        if (error instanceof MongooseError.ValidationError) {
+            next(createHttpError(400, "Invalid or missing offer fields"));
+            return;
+        }
         next(error)
     }
 }

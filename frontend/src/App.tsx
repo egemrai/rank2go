@@ -28,7 +28,7 @@ import AdminPage from './components/pages/AdminPage';
 import { fetchUser,clearUser } from './store/features/user/userSlice';
 import { useDispatch,useSelector } from 'react-redux';
 import { AppDispatch,RootState } from './store/store'
-
+import { toast, ToastContainer } from "react-toastify"
 
 
 function App() {
@@ -36,20 +36,19 @@ function App() {
   // const [loggedInUser, setLoggedInUser]= useState<null| User>(null)
   const [messageLenght, setMessageLenght] = useState<number>(0) //message butonu rengi ve sayıyı 0lamak için
 
-  const userRedux = useSelector((state: RootState) => state.user.user)
   const dispatch = useDispatch<AppDispatch>()
 
   const user = useSelector((state: RootState) => state.user.user)
 
-  const getUser = async () => {
-    try {
-        // const currentUser = await offers_api.getLoggedInUser()
-        // setLoggedInUser(currentUser)
-    } catch (error) {
-        console.error(error)
+//   const getUser = async () => {
+//     try {
+//         // const currentUser = await offers_api.getLoggedInUser()
+//         // setLoggedInUser(currentUser)
+//     } catch (error) {
+//         console.error(error)
         
-    }
-}
+//     }
+// }
 
   const logOut = async () => {
     try {
@@ -63,7 +62,7 @@ function App() {
 
   async function fetchMessages() {
           try {
-              const userIdResponse = await offers_api.getloggedInUserId()
+              const userIdResponse = user?._id // await offers_api.getloggedInUserId()
               const conversationsResponse = await chat_api.fetchAllConversations()
               let unseenCount = 0
               conversationsResponse.forEach((conversation: Conversation) => {
@@ -139,6 +138,7 @@ function App() {
 
   return (
     <>
+    <ToastContainer />
     <BrowserRouter>
       <div>
       {/* <NavbarLoggedInView/> */}

@@ -2,7 +2,7 @@ import { Category } from "../models/category"
 import { Service } from "../models/service"
 import { User } from "../models/user"
 import { OfferSmall } from "../models/offerSmall"
-import { SoldOffer, SoldOfferEditRatingForm } from "../models/SoldOffer"
+import { SoldOffer, SoldOfferEditRatingForm, PublicReview } from "../models/SoldOffer"
 import { SoldOfferForm } from "../models/SoldOffer"
 
 
@@ -59,9 +59,9 @@ export async function fetchCategories(): Promise<Category[]> {
       return response.json()
   }
 
-  export async function fetchOffersForUserProfile(username:string): Promise<[]>{
+  export async function fetchOffersForUserProfile(username:string): Promise<OfferSmall[]>{
   
-    const response = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/offers/getOffersForUserProfile/?username=` +username,
+    const response = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/offers/getOffersForUserProfile/?username=` + encodeURIComponent(username),
       {method: "GET",credentials:"include"})
 
       return response.json()
@@ -77,7 +77,6 @@ export async function fetchCategories(): Promise<Category[]> {
   }
 
   export async function createSoldOffer(credentials:any) {
-    console.log(credentials)
     const response = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/offers/createSoldOffer`,{
       method:"POST",
       headers:{
@@ -108,20 +107,23 @@ export async function fetchCategories(): Promise<Category[]> {
     return fetchedSoldOffers.json()
   }
   //UserProfilePage rating için fetch edilen soldOfferlar
-  export async function fetchBoughtOffersWithId(userId:string):Promise<SoldOffer[]> {
+  export async function fetchBoughtOffersWithId(userId:string):Promise<PublicReview[]> {
     const fetchedBoughtOffers = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/offers/fetchBoughtOffersWithId/?userId=`+userId,{credentials: "include"}) //default method falan yazmayınca GET çalışıyor sanırım denicem
 
     return fetchedBoughtOffers.json()
   }
   
-  export async function fetchSoldOffersWithId(userId:string):Promise<SoldOffer[]> {
+  export async function fetchSoldOffersWithId(userId:string):Promise<PublicReview[]> {
     const fetchedSoldOffers = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/offers/fetchSoldOffersWithId/?userId=`+userId,{credentials: "include"}) //default method falan yazmayınca GET çalışıyor sanırım denicem
 
     return fetchedSoldOffers.json()
   }
   //Notification için seenByseller ve buyyer 'ı true yapıyor
   export async function setSeenAllTrue():Promise<[SoldOffer]> {
-    const fetchedSoldOffers = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/offers/setSeenAllTrue`,{credentials: "include"}) //default method falan yazmayınca GET çalışıyor sanırım denicem
+    const fetchedSoldOffers = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/offers/setSeenAllTrue`,{
+      method: "POST",
+      credentials: "include",
+    })
 
     return fetchedSoldOffers.json()
   }
@@ -241,13 +243,16 @@ export async function fetchCategories(): Promise<Category[]> {
     return response.json()
   }
 
-  export async function fetchUserIdByUsername(username:string) {
-    const response = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/users/fetchUserIdByUsername/?username=`+username+"",{credentials: "include"})
+  export async function fetchUserIdByUsername(username:string): Promise<{ id: string; month: number; fullYear: number }> {
+    const response = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/users/fetchUserIdByUsername/?username=` + encodeURIComponent(username),{credentials: "include"})
     return response.json()
   }
 
   export async function setWritingTo(_id:string, toNullCheck:boolean, selectedConversationId:string) {
-      await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/users/setWritingTo/?_id=`+_id+"&toNullCheck="+toNullCheck+"&selectedConversationId="+selectedConversationId,{credentials: "include"})
+      await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/users/setWritingTo/?_id=`+_id+"&toNullCheck="+toNullCheck+"&selectedConversationId="+selectedConversationId,{
+        method: "POST",
+        credentials: "include",
+      })
   }
 
   

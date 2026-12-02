@@ -1,39 +1,23 @@
-import { RequestHandler } from "express"
-import { redisClient as redis} from "../redis/client"
+import { RequestHandler } from "express";
+import createHttpError from "http-errors";
+import { consumeRateLimit } from "../utils/rateLimit";
 
-const rateLimitDefault:RequestHandler = async(req,res,next) =>{
-    
-    const isChat = req.path.includes('api/chat')
-
-    const key = req.session.userId
-        ? `rl:${isChat ? "chat" : "api"}:user:${req.session.userId}`
-        : `rl:${isChat ? "chat" : "api"}:ip:${req.ip}`
-
-    // console.log('request:ip:', req.ip)
-    // console.log('request:userId:', req.session.userId)
-    // console.log('request:path:', req.path)
-
-    if(req.session.userId?.toString() === '677c7f02b25caa6e2121b516' || req.ip === '::1'){
-        next()
-        return
+const rateLimitDefault: RequestHandler = async (req, res, next) => {
+    try {
+        const path = req.path.toLowerCase();
+        const isChat = path === "/api/chat" || path.startsWith("/api/chat/");
+        const identity = req.session.userId ? `user:${req.session.userId}` : `ip:${req.ip}`;
+        const result = await consumeRateLimit(
+            `rl:${isChat ? "chat" : "api"}:${identity}`, isChat ? 10 : 100, isChat ? 5 : 60,
+        );
+        if (!result.allowed) {
+            res.setHeader("Retry-After", result.retryAfter);
+            res.status(429).json({ error: "Too many attempts" });
+            return;
+        }
+        next();
+    } catch {
+        next(createHttpError(503, "Request limiting temporarily unavailable"));
     }
-
-    const limit = isChat ? 10 : 100
-    const time = isChat ? 5 : 60
-
-    //other requests rate limit
-    const attempts = await redis.incr(key)
-    if(attempts === 1){
-        await redis.expire(key, time)
-    }
-    if(attempts > limit){
-        res.status(429).json({
-            error: "Too many attempts"
-        })
-        return
-    }
-
-    next()
-}
-
-export default rateLimitDefault
+};
+export default rateLimitDefault;

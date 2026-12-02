@@ -1,10 +1,59 @@
-import { RequestHandler } from "express"
+import { Request, RequestHandler } from "express"
 import createHttpError from "http-errors"
 import UserModel from "../models/user"
+import { isObjectIdOrHexString, Types } from "mongoose";
+import { Conversation as ConversationModel } from "../models/chat";
 import bcrypt from "bcrypt"
 import { io } from "../server"
 import { userSocketMap } from "../server"
-import { redisClient as redis}  from "../redis/client"
+import { consumeRateLimit } from "../utils/rateLimit";
+import env from "../utils/validateEnv";
+
+async function establishUserSession(
+    req: Pick<Request, "session">,
+    userId: Types.ObjectId,
+): Promise<void> {
+    // Rotate the session ID before attaching the authenticated user.
+    await new Promise<void>((resolve, reject) => {
+        req.session.regenerate(error => {
+            if (error) {
+                reject(error);
+                return;
+            }
+
+            resolve();
+        });
+    });
+
+    req.session.userId = userId;
+
+    // Send a successful response only after the session has been persisted.
+    await new Promise<void>((resolve, reject) => {
+        req.session.save(error => {
+            if (error) {
+                // Do not let the error response persist a failed login session.
+                req.session.destroy(() => reject(error));
+                return;
+            }
+
+            resolve();
+        });
+    });
+}
+
+function toAuthenticatedUserResponse(user: InstanceType<typeof UserModel>) {
+    return {
+        _id: user._id,
+        username: user.username,
+        email: user.email,
+        online: user.online,
+        lastOnline: user.lastOnline,
+        role: user.role,
+        writingTo: user.writingTo,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+    }
+}
 
 
 export const GetloggedInUser: RequestHandler = async (req, res, next) => {
@@ -12,7 +61,7 @@ export const GetloggedInUser: RequestHandler = async (req, res, next) => {
     
     try {
         if(!userId){
-            throw createHttpError(404, "session userId yok")
+            throw createHttpError(401, "User not authenticated")
         }    
         const loggedInUser = await UserModel.findById(userId).select("email username role").exec()
 
@@ -34,13 +83,12 @@ interface signUpBody{
 }
 
 export const SignUp:RequestHandler<unknown, unknown, signUpBody, unknown> = async(req, res, next) => {
-    const username= req.body.username
-    const email= req.body.email
-    const passwordRaw= req.body.password
-    
     try {
-        if(!username || !email || !passwordRaw){
-            throw createHttpError(404,"missing parameters")
+        const { username, email, password: passwordRaw } = req.body ?? {};
+        if (typeof username !== "string" || !username.trim() || username.length > 100 ||
+            typeof email !== "string" || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+            typeof passwordRaw !== "string" || !passwordRaw || Buffer.byteLength(passwordRaw, "utf8") > 72) {
+            throw createHttpError(400, "Invalid username, email or password")
         }
         
         const takenUsername= await UserModel.findOne({username: username}).exec()
@@ -61,12 +109,16 @@ export const SignUp:RequestHandler<unknown, unknown, signUpBody, unknown> = asyn
             password: hashedPassword
         })
 
-        req.session.userId= newUser._id
+        await establishUserSession(req, newUser._id)
         
-        res.status(200).json(newUser)
+        res.status(200).json(toAuthenticatedUserResponse(newUser))
 
 
     } catch (error) {
+        if (error && typeof error === "object" && "code" in error && error.code === 11000) {
+            next(createHttpError(409, "Username or email already taken"));
+            return;
+        }
         next(error)
     }
 }
@@ -77,14 +129,13 @@ interface loginBody{
 }
 
 export const login:RequestHandler<unknown, unknown, loginBody, unknown>= async(req, res, next) => {
-    const username= req.body.username
-    const password= req.body.password
-
     try {
-        if(!username || !password){
-            throw createHttpError(400, "missing parameters")
+        const { username, password } = req.body ?? {};
+        if (typeof username !== "string" || !username.trim() || username.length > 100 ||
+            typeof password !== "string" || !password || Buffer.byteLength(password, "utf8") > 72) {
+            throw createHttpError(400, "Invalid username or password")
         }
-        const user= await UserModel.findOne({username: username}).select("password").exec()
+        const user= await UserModel.findOne({username: username}).select("+password +email").exec()
 
         if(!user){
             throw createHttpError(400, "invalid credentials")
@@ -95,11 +146,8 @@ export const login:RequestHandler<unknown, unknown, loginBody, unknown>= async(r
             throw createHttpError(400, "invalid credentials")
         }
         
-        req.session.userId= user._id
-        
-        
-        req.session.save()
-        res.status(200).json(user)
+        await establishUserSession(req, user._id)
+        res.status(200).json(toAuthenticatedUserResponse(user))
 
     } catch (error) {
         next(error)
@@ -107,61 +155,49 @@ export const login:RequestHandler<unknown, unknown, loginBody, unknown>= async(r
 }
 
 //redis login-try limit kısmı
-export const loginRateLimit:RequestHandler  = async (req, res, next) => {
+export const loginRateLimit: RequestHandler = async (req, res, next) => {
     try {
-        const attemptKey = `login:${req.ip}`
-        const banKey = `login:ban:${req.ip}`
-
-        const attempts = await redis.incr(attemptKey)
-        
-        const banExists = await redis.get(banKey)
-
-        // const time = 10
-        const ttl = await redis.ttl(attemptKey)
-
-        if (attempts === 1) {
-            await redis.expire(attemptKey, 1000)
+        const action = req.path.toLowerCase().includes("signup") ? "signup" : "login";
+        const result = await consumeRateLimit(`auth:${action}:ip:${req.ip}`, 5, 15 * 60);
+        if (!result.allowed) {
+            res.setHeader("Retry-After", result.retryAfter);
+            res.status(429).json({ error: "Too many authentication attempts" });
+            return;
         }
-
-        if (attempts > 3) {   //  ilk denemeden sonra 100 saniye içinde 3 hak, 100 saniye sonra 1 deneme hakkı daha, son hak için 900 saniye süre
-            console.log('tll:',ttl)
-            if(ttl>=900){
-                res.status(429).json({
-                    error: "Too many login attempts"
-                })
-            }
-            if(ttl<900 && !banExists){
-                await redis.set(banKey, "1", { EX: 900 }) // 1 saat radar
-                next()
-            }
-
-            if (banExists) {
-                res.status(429).json({
-                error: "Too many login attempts ++"
-                })
-            }
-            
-            return
-        }
-
-        next()
-    } catch (error) {
-        next(error)
+        next();
+    } catch {
+        next(createHttpError(503, "Authentication temporarily unavailable"));
     }
-  
-}
-
+};
 
 export const logout: RequestHandler = (req, res, next) => {
-    req.session.destroy( error => {
-        if(error){
-            next(error)
+    const sessionId = req.sessionID;
+
+    req.session.destroy(error => {
+        if (error) {
+            next(error);
+            return;
         }
-        else{
-            res.sendStatus(200)
+
+        // Close every open connection belonging to the session being logged out.
+        for (const socket of io.of("/").sockets.values()) {
+            const socketRequest = socket.request as Request;
+
+            if (socketRequest.sessionID === sessionId) {
+                socket.disconnect(true);
+            }
         }
-    })
-}
+
+        res.clearCookie("connect.sid", {
+            path: "/",
+            httpOnly: true,
+            secure: env.NODE_ENV === "production",
+            sameSite: env.NODE_ENV === "production" ? "none" : "lax",
+        });
+
+        res.sendStatus(200);
+    });
+};
 
 interface fetchUsernameQuery{
     _id:string
@@ -169,6 +205,7 @@ interface fetchUsernameQuery{
 export const fetchUsername: RequestHandler<unknown,unknown,unknown,fetchUsernameQuery> = async(req,res,next)=>{
     const _id = req.query._id
     try {
+        if (typeof _id !== "string" || !isObjectIdOrHexString(_id)) throw createHttpError(400, "Invalid user ID");
         const response = await UserModel.findById(_id).select("username")
         res.status(200).json(response)
     } catch (error) {
@@ -179,6 +216,7 @@ export const fetchUsername: RequestHandler<unknown,unknown,unknown,fetchUsername
 export const getloggedInUserId:RequestHandler = async(req,res,next)=>{
     const userId = req.session.userId
     try {
+        if (!userId) throw createHttpError(401, "User not authenticated");
         res.status(200).json(userId)
     } catch (error) {
         next(error)
@@ -188,6 +226,7 @@ export const getloggedInUserId:RequestHandler = async(req,res,next)=>{
 export const fetchloggedInUser:RequestHandler = async(req,res,next)=>{
     const userId = req.session.userId 
     try {
+        if (!userId) throw createHttpError(401, "User not authenticated");
         const response = await UserModel.findById(userId)
         res.status(200).json(response)
     } catch (error) {
@@ -201,11 +240,12 @@ interface fetchUserIdByUsernameURL{
 export const fetchUserIdByUsername:RequestHandler<unknown,unknown,unknown,fetchUserIdByUsernameURL> = async(req,res,next)=>{
     const username = req.query.username
     try {
-        if(!username){
-            throw createHttpError(400,"fetchUserIdByUsername, username missing")
+        if (typeof username !== "string" || !username.trim() || username.length > 100) {
+            throw createHttpError(400, "Invalid username")
         }
         const response = await UserModel.findOne({username:username}).select("_id createdAt")
-        const month = response?.createdAt.getMonth()
+        if (!response) throw createHttpError(404, "User not found");
+        const month = response.createdAt.getMonth()
         const fullYear = response?.createdAt.getFullYear()
         const ege = {id:response?._id,
                     month:month,
@@ -218,65 +258,15 @@ export const fetchUserIdByUsername:RequestHandler<unknown,unknown,unknown,fetchU
     }
 }
 
-export const setUserOnline:RequestHandler<unknown,unknown,unknown,setUserOfflineQuery> = async(req,res,next)=>{
-    const userId= req.query.id
-    try {
-        if(!userId){
-            throw createHttpError(400,"setUserOnline userId yok")
-        }
-        const fetchedUser = await UserModel.findById(userId)
-        if(!fetchedUser){
-            throw createHttpError(400,"setUserOnline fetchedUser yok")
-        }
-        fetchedUser.online = true
-        await fetchedUser.save()
-        
-        res.status(200).json(true)
-    } catch (error) {
-        next(error)
-    }
-}
-
-interface setUserOfflineQuery{
-    id:string
-}
-export const setUserOffline:RequestHandler<unknown,unknown,unknown,setUserOfflineQuery> = async(req,res,next)=>{  //offline olduğu saati de kaydediyorum lastSeen hesaplamak için
-    const userId= req.query.id
-    try {
-        if(!userId){
-            throw createHttpError(400,"setUserOffline userId yok")
-        }
-        
-        const userSockets = userSocketMap.get(userId)
-
-        //serverda setUserOffline'ın başına await eklemeyi unuttuğum için socketi direkt kapatıyormuş, o yüzden başta !userSockets ile if'e sokmuştum
-        if(userSockets && userSockets.length ===1){ //pc ve telefondan siteye girmişse 2 sockete sahip olunuyor. Biri kapandığında hala 1 socket kalacağı için !userSockets ile hiç socket kalmadığını anlayınca offline yapıyoruz
-            const fetchedUser = await UserModel.findById(userId)
-            if(!fetchedUser){
-                throw createHttpError(400,"setUserOffline fetchedUser yok")
-            }
-            const date = new Date()
-            fetchedUser.online = false
-            fetchedUser.lastOnline = date
-            await fetchedUser.save()
-
-            res.status(200).json(true)
-        }
-        
-    } catch (error) {
-        next(error)
-    }
-}
-
 interface fetchUserQuery{
     _id:string
 }
 export const fetchUser: RequestHandler<unknown,unknown,unknown,fetchUserQuery> = async(req,res,next)=>{
     const _id = req.query._id
-    if(!_id){
-        throw createHttpError(400,"fetchUser missing _id")
-    }
     try {
+        if (typeof _id !== "string" || !isObjectIdOrHexString(_id)) {
+            throw createHttpError(400, "Invalid user ID");
+        }
         const response = await UserModel.findById(_id)
         res.status(200).json(response)
     } catch (error) {
@@ -291,13 +281,39 @@ interface setWritingToQuery{
     selectedConversationId:string
 }
 export const setWritingTo: RequestHandler<unknown,unknown,unknown,setWritingToQuery> = async(req,res,next)=>{
-    const receiverId = req.query._id
+    const receiverId = typeof req.query._id === "string" ? req.query._id.toLowerCase() : req.query._id
     const toNullCheck = req.query.toNullCheck
     const selectedConversationId = req.query.selectedConversationId
     const senderId = req.session.userId
     try {
-        if(!senderId || !toNullCheck || !receiverId || !selectedConversationId){
-        throw createHttpError(400,"setWritingTo missing parameters")
+        if (!senderId) {
+            throw createHttpError(401, "User not authenticated");
+        }
+
+        if (
+            typeof receiverId !== "string" ||
+            !isObjectIdOrHexString(receiverId) ||
+            typeof selectedConversationId !== "string" ||
+            !isObjectIdOrHexString(selectedConversationId)
+        ) {
+            throw createHttpError(400, "Invalid user or conversation ID");
+        }
+
+        if (toNullCheck !== "true" && toNullCheck !== "false") {
+            throw createHttpError(400, "Invalid typing state");
+        }
+
+        if (senderId.toString() === receiverId) {
+            throw createHttpError(400, "Invalid receiver");
+        }
+
+        const conversation = await ConversationModel.exists({
+            _id: selectedConversationId,
+            participants: { $all: [senderId, receiverId] },
+        });
+
+        if (!conversation) {
+            throw createHttpError(404, "Conversation not found");
         }
 
         const response = await UserModel.findById(senderId)
@@ -322,18 +338,12 @@ export const setWritingTo: RequestHandler<unknown,unknown,unknown,setWritingToQu
         }
 
         
-        console.log("response:",response)
-        console.log("response:",response)
         if(toNullCheck=== "true"){
-            console.log("null response:" ,response)
-            console.log("toNullCheck null için:" ,toNullCheck)
             response.writingTo = null
             await response.save()
             socketSetWritingTo(response,true)
         }
         else{
-            console.log("setId response:" ,response)
-            console.log("toNullCheck setId için:" ,toNullCheck)
             response.writingTo = receiverId
             await response.save()
             socketSetWritingTo(response,false)

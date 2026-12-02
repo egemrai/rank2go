@@ -1,5 +1,6 @@
 import express from "express"
 import * as OffersController from "../controllers/offersC"
+import { requireAdmin } from "../middleWare/requireAdmin";
 
 const router = express.Router();
 
@@ -21,15 +22,23 @@ router.get("/fetchSoldOffersWithId", OffersController.fetchSoldOffersWithId);
 router.get("/fetchBoughtOffersWithId", OffersController.fetchBoughtOffersWithId); 
 
 router.get("/fetchSoldOfferWithId", OffersController.fetchSoldOfferWithId) //transactionPage için  
-router.get("/setSeenAllTrue", OffersController.setSeenAllTrue);//Notification için seenByseller ve buyyer 'ı true yapıyor
+router.post("/setSeenAllTrue", OffersController.setSeenAllTrue);//Notification için seenByseller ve buyyer 'ı true yapıyor
 router.post("/setSoldOfferCredentials", OffersController.setSoldOfferCredentials); //satıcının ürün satılınca id şifre vs. datasını kaydetmesi
 router.post("/editSoldOfferRating", OffersController.editSoldOfferRating); //satıcı ya da alıcının soldOffer rating edit save butonu
 router.post("/setSoldOfferStage", OffersController.setSoldOfferStage); //satıcının soldOffer stage değiştirme şeyi
 
 
 
-router.get("/setSoldOffersToComplited", OffersController.setSoldOffersToComplited); 
-router.delete("/deleteAllBoughtOffers", OffersController.deleteAllBoughtOffers); 
+router.post(
+    "/setSoldOffersToComplited",
+    requireAdmin,
+    OffersController.setSoldOffersToComplited
+);
+router.delete(
+    "/deleteAllBoughtOffers",
+    requireAdmin,
+    OffersController.deleteAllBoughtOffers
+);
 
 
 

@@ -1,9 +1,9 @@
 import { Card, CardBody } from "react-bootstrap";
-import { SoldOffer } from "../models/SoldOffer";
+import { PublicReview } from "../models/SoldOffer";
 import style from "../styles/UserProfilePage.module.css"
 
 interface UserProfileRatingSoldOfferProps{
-    offer: SoldOffer
+    offer: PublicReview
 }
 
 export const UserProfileRatingSoldOffer = ({offer}:UserProfileRatingSoldOfferProps)=>{

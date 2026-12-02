@@ -7,6 +7,7 @@ import { useNavigate } from "react-router-dom"
 import { useEffect, useState } from "react"
 import offerFormData from "../../utils/offerFormData"
 import FormInput from "./FormInput"
+import { toast } from "react-toastify"
 
 interface OfferFormProps
 {
@@ -96,25 +97,32 @@ const OfferForm= ({offer,categoryName,serviceName}:OfferFormProps)=>{
         
 
     const onSubmit = async(credentials:any) => {
-        if(!credentials && !categoryName && !serviceName) return
-        credentials.categoryName = categoryName
-        credentials.serviceName = serviceName
-        Object.entries(credentials).forEach(([key,value]:[string,any]) => {  // key --> desiredRank_serviceType  value --> Bronze_PlacementMatch
-            if(key.includes('_')){                                           // credentials içindeki desiredRank_serviceType'ı alıp, 2 farklı key yapıyorum, daha sonra desiredRank_serviceType'ı siliyorum
-                credentials[key.split('_')[0]] = value.split('_')[0]
-                credentials[key.split('_')[1]] = value.split('_')[1]
-                delete credentials[key]
+        try {
+            if(!credentials && !categoryName && !serviceName) return
+            credentials.categoryName = categoryName
+            credentials.serviceName = serviceName
+            Object.entries(credentials).forEach(([key,value]:[string,any]) => {  // key --> desiredRank_serviceType  value --> Bronze_PlacementMatch
+                if(key.includes('_')){                                           // credentials içindeki desiredRank_serviceType'ı alıp, 2 farklı key yapıyorum, daha sonra desiredRank_serviceType'ı siliyorum
+                    credentials[key.split('_')[0]] = value.split('_')[0]
+                    credentials[key.split('_')[1]] = value.split('_')[1]
+                    delete credentials[key]
+                }
+            })
+            if(offer){
+                const editIdData = {sellerId:offer.sellerId, _id: offer._id}
+                await serviceForm_api.editOffer(credentials,editIdData)
+                navigate("/manageOffer")
             }
-        })
-        if(offer){
-            const editIdData = {sellerId:offer.sellerId, _id: offer._id}
-            await serviceForm_api.editOffer(credentials,editIdData)
+            else{
+                await serviceForm_api.createOffer(credentials)
+                navigate("/manageOffer")
+            }
+        } catch (error) {
             navigate("/manageOffer")
+            toast.error('error')
+            console.log(error)
         }
-        else{
-            await serviceForm_api.createOffer(credentials)
-            navigate("/manageOffer")
-        }
+        
     }
 
     

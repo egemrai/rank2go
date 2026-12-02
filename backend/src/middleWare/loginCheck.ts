@@ -1,15 +1,10 @@
 import { RequestHandler } from "express";
 import createHttpError from "http-errors";
 
-
-export const ifAuthenticated: RequestHandler = async (req, res, next) => {
-    console.log("ifAuthenticated girdi")
-    console.log("req.session validate:",req.session )
-    console.log("Session ID validate:", req.sessionID)
-    if(req.session.userId){
-        next()
+export const ifAuthenticated: RequestHandler = (req, res, next) => {
+    if (!req.session.userId) {
+        next(createHttpError(401, "User not authenticated"));
+        return;
     }
-    else{
-        next(createHttpError(400, "User not authenticated"))
-    }
-}
+    next();
+};

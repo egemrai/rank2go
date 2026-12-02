@@ -17,7 +17,7 @@ interface FormInputProps{
    inputData: {type:InputType,  as?:ControlType, required:RequiredType, value?:string[], label?:string[], pattern:any,optGroupValue?:any[], optGroupLabel?:any[]}
 }
 
-const LolAccountForm= ({register,formState,inputName,inputData}:FormInputProps)=>{
+const FormInput= ({register,formState,inputName,inputData}:FormInputProps)=>{
 
     const {errors} = formState
     const {type,required,as,value,label,pattern,optGroupValue,optGroupLabel} = inputData
@@ -95,6 +95,6 @@ const LolAccountForm= ({register,formState,inputName,inputData}:FormInputProps)=
     else return <></>
 }
 
-export default LolAccountForm
+export default FormInput
 
 

@@ -1,36 +1,48 @@
-
 import express from "express";
-import * as elasticSearchController from "../controllers/elasticSearchC"
+import * as elasticSearchController from "../controllers/elasticSearchC";
+import { requireAdmin } from "../middleWare/requireAdmin";
 
-const router =  express.Router()
+const router = express.Router();
 
-// ES ayakta mı? Basic ping + cluster info
+// Herkese açık ilan araması
+router.get(
+    "/getOffersViaElasticSearch",
+    elasticSearchController.getOffersViaElasticSearch
+);
 
-//SİSTEM İÇİNDE OLAN REQUESTLER
+// Aşağıdaki bütün işlemler admin yetkisi gerektirir.
+router.use(requireAdmin);
 
-router.get('/ping',elasticSearchController.elasticSearchPingTest)
+router.get("/ping", elasticSearchController.elasticSearchPingTest);
 
-router.post('/bulkIndexOffers',elasticSearchController.bulkIndexOffers)
+router.post("/bulkIndexOffers", elasticSearchController.bulkIndexOffers);
+router.post("/bulkIndexUsers", elasticSearchController.bulkIndexUsers);
 
-router.post('/bulkIndexUsers',elasticSearchController.bulkIndexUsers)
+router.get(
+    "/getElasticSearchAllOffers",
+    elasticSearchController.getElasticSearchAllOffers
+);
 
-router.get('/getElasticSearchAllOffers',elasticSearchController.getElasticSearchAllOffers)
+router.get(
+    "/getElasticSearchAllUsers",
+    elasticSearchController.getElasticSearchAllUsers
+);
 
-router.get('/getElasticSearchAllUsers',elasticSearchController.getElasticSearchAllUsers)
+router.get(
+    "/getElasticSearchOffersCount",
+    elasticSearchController.getElasticSearchOffersCount
+);
 
-router.get('/getElasticSearchOffersCount',elasticSearchController.getElasticSearchOffersCount)
-router.get('/ESDeleteIndex',elasticSearchController.ESDeleteIndex)
+router.get("/ESDeleteIndex", elasticSearchController.ESDeleteIndex);
 
-//FRONTENDDEN GELEN REQUESTLER
+router.post(
+    "/elasticSearchDeleteOffer",
+    elasticSearchController.elasticSearchDeleteOffer
+);
 
-router.post('/elasticSearchDeleteOffer',elasticSearchController.elasticSearchDeleteOffer)
+router.get(
+    "/getAdminPanelDataViaElasticSearch",
+    elasticSearchController.getAdminPanelDataViaElasticSearch
+);
 
-
-
-
-
-router.get('/getOffersViaElasticSearch',elasticSearchController.getOffersViaElasticSearch)
-
-router.get('/getAdminPanelDataViaElasticSearch',elasticSearchController.getAdminPanelDataViaElasticSearch)
-
-export default router
+export default router;

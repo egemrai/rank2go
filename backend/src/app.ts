@@ -17,18 +17,22 @@ import cors from "cors"
 // import { httpLogger } from "./middleWare/httpLogger"
 import genReqId from "./middleWare/genReqId"
 import rateLimitDefault from "./middleWare/rateLimitDefault"
+import { csrfProtection } from "./middleWare/csrfProtection";
+import { frontendOrigin } from "./utils/trustedOrigins";
 
 
 
 const app = express()
 
-app.set("trust proxy", true)
+app.set("trust proxy", env.TRUST_PROXY)
 
 //cors'u production kısmı için ihtiyaç var diye ekledim, denicem
 app.use(cors({
-  origin: [env.FRONTEND_SITE_URL], // Frontend adresi - [env.FRONTEND_SITE_URL] - "https://docker-3g3-frontend.onrender.com" - "https://threeg3.vercel.app" - "http://localhost:3000"
+  origin: [frontendOrigin],
   credentials: true
 }))
+
+app.use(csrfProtection);
 
 app.use(morgan("dev"))
 app.use(express.json()) // req.body parse etmek için gerekli

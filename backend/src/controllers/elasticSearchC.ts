@@ -8,6 +8,8 @@ import { indexOffers } from "../elasticSearch/offer/indexDoc";
 import { redisClient } from "../redis/client";
 import { indexUsers } from "../elasticSearch/user/indexDoc";
 import { sortTable } from "../utils/sortTable";
+import { parseSearchFilter, validateSearchQuery } from "../utils/searchValidation";
+import { isObjectIdOrHexString } from "mongoose";
 
 export const isObject = (value:any) => {  
         return (
@@ -46,10 +48,10 @@ interface ESDeleteOfferBody{
 //POSTMAN ile manuel ES eleman silme fonksiyonu
 export const elasticSearchDeleteOffer:RequestHandler<unknown,unknown,ESDeleteOfferBody,unknown> = async(req,res,next)=>{
     try {
-        const offerId = req.body.offerId
-        if(!offerId) throw createHttpError(500,'ES del offer crash')
+        const offerId = req.body?.offerId;
+        if (typeof offerId !== "string" || !isObjectIdOrHexString(offerId)) throw createHttpError(400, "Invalid offer ID");
 
-        elasticSearchClient.delete({
+        await elasticSearchClient.delete({
             index:'offers',
             id:offerId
         })
@@ -156,16 +158,11 @@ interface getOffersViaElasticSearchQuery{
 }
 
 export const getOffersViaElasticSearch:RequestHandler<unknown,unknown,unknown,getOffersViaElasticSearchQuery>= async(req,res,next)=>{
-    let parsedFilter: any = {}
-
-    if (typeof req.query.filter === "string" && req.query.filter.trim() !== "") {
     try {
-        parsedFilter = JSON.parse(req.query.filter)
-    } catch {
-        throw createHttpError(400, "filter JSON formatı hatalı")
-    }
-    }
-    
+
+    validateSearchQuery(req.query, false);
+    const parsedFilter = parseSearchFilter(req.query.filter);
+
     const {searchInput:q, ...restOfFilter} = parsedFilter
     const sort = req.query.sort
     const serviceName= req.query.serviceName
@@ -181,7 +178,6 @@ export const getOffersViaElasticSearch:RequestHandler<unknown,unknown,unknown,ge
     // && sort === 'Lowest price' alttaki if'e sort da eklenebilir sadece popüler sortları kullanmak için
     if(Object.keys(parsedFilter).length === 0  && page === 1 && !username){
         const cached = await redisClient.get(key)
-        logger.info({cached},'cached get')
 
         if(cached){
             logger.info('res redisten geldi')
@@ -226,7 +222,7 @@ export const getOffersViaElasticSearch:RequestHandler<unknown,unknown,unknown,ge
                 })
         }
 
-        if(q && q.trim() !== '' ){
+        if(typeof q === "string" && q.trim() !== '' ){
             body.query.bool.must.push({
                 multi_match: {
                 query: q,
@@ -325,7 +321,6 @@ export const getOffersViaElasticSearch:RequestHandler<unknown,unknown,unknown,ge
                 }}
             )
 
-            logger.info({cached},'cached set')
 
         }
 
@@ -354,6 +349,8 @@ export const getOffersViaElasticSearch:RequestHandler<unknown,unknown,unknown,ge
     } catch (error) {
         next(error)
     }
+
+    } catch (error) { next(error); }
 }
 
 interface getAdminPanelDataViaElasticSearchQuery{
@@ -366,17 +363,11 @@ interface getAdminPanelDataViaElasticSearchQuery{
 }
 
 export const getAdminPanelDataViaElasticSearch:RequestHandler<unknown,unknown,unknown,getAdminPanelDataViaElasticSearchQuery>= async(req,res,next)=>{
-    let parsedFilter: any = {}
-
-
-    if (typeof req.query.filter === "string" && req.query.filter.trim() !== "") {
     try {
-        parsedFilter = JSON.parse(req.query.filter)
-    } catch {
-        throw createHttpError(400, "filter JSON formatı hatalı")
-    }
-    }
-    
+
+    validateSearchQuery(req.query, true);
+    const parsedFilter = parseSearchFilter(req.query.filter);
+
     const {searchInput:q, ...restOfFilter} = parsedFilter
 
     const sort = req.query.sort
@@ -446,7 +437,7 @@ export const getAdminPanelDataViaElasticSearch:RequestHandler<unknown,unknown,un
 
 
 
-        if(q && q.trim() !== '' ){
+        if(typeof q === "string" && q.trim() !== '' ){
             body.query.bool.must.push({
                 multi_match: {
                 query: q,
@@ -550,7 +541,6 @@ export const getAdminPanelDataViaElasticSearch:RequestHandler<unknown,unknown,un
         }
 
         console.log('totalPanelDataCount:',totalDataCount)
-        console.log('panelData:',editedResult)
 
 
         res.status(200).json({
@@ -562,6 +552,8 @@ export const getAdminPanelDataViaElasticSearch:RequestHandler<unknown,unknown,un
     } catch (error) {
         next(error)
     }
+
+    } catch (error) { next(error); }
 }
 
 //#endregion

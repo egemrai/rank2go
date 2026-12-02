@@ -4,39 +4,17 @@ import env from "./utils/validateEnv"
 import http from "http";
 import { Server } from "socket.io";
 import { Socket } from "socket.io";
-import { ExtendedError } from "socket.io/dist/namespace"
+import { ExtendedError } from "socket.io"  // "socket.io/dist/namespace"
 import { Session } from "./app";
 import { connectRedis } from "./redis/client";
+import UserModel from "./models/user";
+import { frontendOrigin, trustedOrigins } from "./utils/trustedOrigins";
+import { getSocketUserId } from "./utils/socketSession";
+import { Conversation } from "./models/chat";
+import SearchSync from "./models/searchSync";
+import { consumeRateLimit } from "./utils/rateLimit";
 
-//#region backend_api
-async function fetchData(input: RequestInfo, init?: RequestInit) {
-    const response = await fetch(input, init)
-    if(response.ok){
-        return response
-    }
-    else{
-        let errorMessage = "Request failed"
-        try {  
-              const errorBody= await response.json()
-              errorMessage= errorBody.error || errorMessage 
-        } catch{
-            // ignore json parse error
-        }
-        throw new Error(errorMessage)
-    } 
-}
-//backendden request yolladığımız için URL'yi full şekilde yazılıyor
-export async function setUserOffline(id:string) {
-    const response = await fetchData(`${env.BACKEND_SITE_URL}/api/users/setUserOffline/?id=`+id)
-    return response.json()
-  }
-export async function setUserOnline(id:string) {
-  const response = await fetchData(`${env.BACKEND_SITE_URL}/api/users/setUserOnline/?id=`+id)
-  return response.json()
-}
-//#endregion
-
-const port= env.PORT
+const port = env.PORT
 
 const server = http.createServer(app);
 
@@ -44,23 +22,63 @@ const server = http.createServer(app);
 
 export const io = new Server(server, {
     cors: {
-      origin: `${env.FRONTEND_SITE_URL}`, // frontend adresi
-      credentials: true,
+        origin: frontendOrigin,
+        credentials: true,
     },
     transports: ["websocket"], // digital oceanda socket.io çalışmıyor diye bunu ekledim ;frontendde önceden varmış zaten
-  });
+    allowRequest: (request, callback) => {
+        const origin = request.headers.origin;
+        callback(null, typeof origin === "string" && trustedOrigins.has(origin));
+    },
+});
+
+export const userSocketMap = new Map<string, string[]>();
+const presenceWrites = new Map<string, Promise<void>>();
+
+function savePresence(userId: string, online: boolean) {
+    const changes = online
+        ? { online: true }
+        : { online: false, lastOnline: new Date(), writingTo: null };
+
+    const previous = presenceWrites.get(userId) ?? Promise.resolve();
+    const pending = previous
+        .then(async () => {
+            await UserModel.updateOne(
+                { _id: userId },
+                { $set: changes }
+            ).exec();
+        })
+        .catch(error => {
+            console.error("Presence update failed", error);
+        });
+
+    presenceWrites.set(userId, pending);
+    void pending.then(() => {
+        if (presenceWrites.get(userId) === pending) {
+            presenceWrites.delete(userId);
+        }
+    });
+}
 
 mongoose.connect(env.MONGO_CONNECTION_STRING)
-.then(  async() => {
-    console.log("mongoose connected")
+    .then(async () => {
+        console.log("mongoose connected")
 
-    await connectRedis()    // redis connect kısmı
+        await connectRedis()    // redis connect kısmı
+        await SearchSync.init();
 
-    server.listen(port, () => {
-        console.log("server running on port:" + port)
+        // The socket map belongs to this single backend process.
+        // Clear online flags left behind by a previous process before accepting connections.
+        await UserModel.updateMany(
+            { online: true },
+            { $set: { online: false, lastOnline: new Date(), writingTo: null } }
+        ).exec();
+
+        server.listen(port, () => {
+            console.log("server running on port:" + port)
+        })
     })
-})
-.catch(console.error)
+    .catch(console.error)
 
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -68,70 +86,82 @@ io.engine.use(Session as any)
 
 // Socket.io middleware
 io.use((socket: Socket, next: (err?: ExtendedError) => void) => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const session = (socket.request as any).session;
-  const userIdFromSession = session?.userId;
-  const userIdFromAuth = socket.handshake.auth.userId;
-
-  
-  // console.log("socket.request.headers.cookie:",socket.request.headers.cookie)
-
-  if (!userIdFromSession) {
-    console.log("Session yok, bağlantı reddedildi.");
-    return next(new Error("Session bulunamadı") as ExtendedError); // ✅
-  }
-
-  if (userIdFromSession !== userIdFromAuth) {
-    console.log("User ID eşleşmiyor, bağlantı reddedildi.");
-    return next(new Error("Kimlik doğrulama hatası") as ExtendedError); // ✅
-  }
-
-  console.log("User ID doğrulandı:", userIdFromSession);
-
-  next();
+    void getSocketUserId(socket).then(userId => {
+        if (!userId || userId !== socket.handshake.auth.userId) {
+            next(new Error("Authentication failed"));
+            return;
+        }
+        socket.data.userId = userId;
+        next();
+    }).catch(() => next(new Error("Authentication failed")));
 });
 
-export const userSocketMap = new Map<string, string[]>()
+io.on("connection", (socket) => {
 
-io.on("connection",  (socket) => {
+    const userId: string = socket.data.userId;
+    console.log("Yeni kullanıcı bağlandı:", socket.id, " userId:", userId);
 
-    const userId = socket.handshake.auth.userId
-    setUserOnline(userId)
-    console.log("Yeni kullanıcı bağlandı:", socket.id , " userId:", userId);
 
-   
     const oldSockets = userSocketMap.get(userId) || []
-    
-    const newSockets = [...oldSockets, socket.id]
-    userSocketMap.set(userId,newSockets)
-    console.log(userSocketMap)
-    
-    socket.on("test", ({ targetUserId, message }) => {
-        console.log(message,targetUserId)
-        
-        const receiverSocketId = userSocketMap.get(targetUserId)
-        if(receiverSocketId){
-            io.to(receiverSocketId).emit("serverdanMesaj",{
-                from: userId,
-                message,
-            })
-        }
-        
-      })
-    
 
-    socket.on("disconnect", async() => {
-        console.log("Kullanıcı ayrıldı:", socket.id);
-        //Zaten önce bu çalışıyormuş, başına await eklemeyi unutmuşum. artık socket sayısı 1 ise if'e giriyor
-        await setUserOffline(userId) //önce bu fonksiyon çalışır diye düşünüp socket sayısı 1 ise if içine girip offline yapıyordum, sonra disconnect olunca direkt socketi kapattığını fark edip, !socket ise if'e girmesini sağladım
-        const socketsLenght = userSocketMap.get(userId)?.length
-        if(socketsLenght && socketsLenght>1){
-            const filteredSockets = newSockets.filter((currentSocket)=> currentSocket !== socket.id)
-            userSocketMap.set(userId, filteredSockets)
-        }else{
-            userSocketMap.delete(userId)
+    userSocketMap.set(userId, [...oldSockets, socket.id])
+    savePresence(userId, true);
+
+    // Recheck the stored session for incoming events and long-lived idle sockets.
+    socket.use((_packet, next) => {
+        void consumeRateLimit(`rl:socket:user:${userId}`, 10, 5).then(async result => {
+            if (!result.allowed) {
+                socket.disconnect(true);
+                next(new Error("Too many events"));
+                return;
+            }
+            const currentUserId = await getSocketUserId(socket);
+            if (currentUserId !== userId) {
+                socket.disconnect(true);
+                next(new Error("Session expired"));
+                return;
+            }
+            next();
+        }).catch(() => { socket.disconnect(true); next(new Error("Session unavailable")); });
+    });
+    socket.on("error", () => {});
+    let checkingSession = false;
+    const sessionTimer = setInterval(() => {
+        if (checkingSession || !socket.connected) return;
+        checkingSession = true;
+        void getSocketUserId(socket).then(currentUserId => {
+            if (currentUserId !== userId) socket.disconnect(true);
+        }).finally(() => { checkingSession = false; });
+    }, 30_000);
+    sessionTimer.unref();
+
+    socket.on("test", async (payload) => {
+        try {
+            if (!payload || typeof payload.targetUserId !== "string" ||
+                !mongoose.isObjectIdOrHexString(payload.targetUserId) ||
+                typeof payload.message !== "string" || !payload.message.trim() || payload.message.length > 2000) return;
+            const { targetUserId, message } = payload;
+            const allowed = await Conversation.exists({ participants: { $all: [userId, targetUserId] } });
+            if (!allowed || !socket.connected) return;
+            const receiverSockets = userSocketMap.get(targetUserId.toLowerCase());
+            if (receiverSockets) io.to(receiverSockets).emit("serverdanMesaj", { from: userId, message });
+        } catch {
+            socket.emit("operationError", { message: "Message unavailable" });
         }
-        
-        console.log(userSocketMap)
+    });
+
+    socket.on("disconnect", () => {
+        clearInterval(sessionTimer);
+        console.log("Kullanıcı ayrıldı:", socket.id);
+        const remainingSockets = (userSocketMap.get(userId) ?? [])
+            .filter(id => id !== socket.id);
+
+        if (remainingSockets.length > 0) {
+            userSocketMap.set(userId, remainingSockets);
+        } else {
+            userSocketMap.delete(userId);
+        }
+
+        savePresence(userId, remainingSockets.length > 0);
     });
 });
