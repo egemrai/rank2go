@@ -10,7 +10,7 @@ import { connectRedis } from "./redis/client";
 import UserModel from "./models/user";
 import { frontendOrigin, trustedOrigins } from "./utils/trustedOrigins";
 import { getSocketUserId } from "./utils/socketSession";
-import { Conversation } from "./models/chat";
+import { Conversation, Message } from "./models/chat";
 import SearchSync from "./models/searchSync";
 import { consumeRateLimit } from "./utils/rateLimit";
 
@@ -47,6 +47,12 @@ function savePresence(userId: string, online: boolean) {
                 { _id: userId },
                 { $set: changes }
             ).exec();
+            const conversations = await Conversation.find({ participants: userId }).select("participants").lean().exec();
+            const contacts = new Set(conversations.flatMap(conversation => conversation.participants.map(id => id.toString())));
+            for (const contact of contacts) {
+                const sockets = userSocketMap.get(contact);
+                if (sockets?.length) io.to(sockets).emit("socketUserPresence", { userId, ...changes });
+            }
         })
         .catch(error => {
             console.error("Presence update failed", error);
@@ -66,6 +72,8 @@ mongoose.connect(env.MONGO_CONNECTION_STRING)
 
         await connectRedis()    // redis connect kısmı
         await SearchSync.init();
+        await Conversation.init();
+        await Message.init();
 
         // The socket map belongs to this single backend process.
         // Clear online flags left behind by a previous process before accepting connections.

@@ -2,11 +2,9 @@ import { Button, Card, Container, Dropdown, Nav, Navbar} from "react-bootstrap"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import style from "../styles/NavBar.module.css"
 import * as offers_api from "../network/offers_api"
-import * as chat_api from "../network/chat_api"
 import { useEffect, useState } from "react"
 import { SoldOffer } from "../models/SoldOffer"
 import { Socket } from "socket.io-client"
-import { Conversation, Message } from "../models/chat"
 import { User } from "../models/user"
 
 interface NavbarLoggedInViewProps{
@@ -72,17 +70,10 @@ const NavbarLoggedInView = ({signInUser, onLogoutSuccessfull,socket,messageLengh
     setNotificationLenght((e)=>e+1)
     })
 
-    if(!location.pathname.startsWith("/chat")){
-        socket.on("newMessageNotification", () => {
-            socketMessageCount()
-        })
-    }
-    
     return () => {
       socket.off("soldOfferNotificationForSellerFromServer")
       socket.off("boughtOfferNotificationForBuyerFromServer")
       socket.off("canceledOfferNotificationForSellerFromServer")
-      socket.off("newMessageNotification")
     }
 
   }

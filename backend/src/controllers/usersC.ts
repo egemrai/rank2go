@@ -316,41 +316,23 @@ export const setWritingTo: RequestHandler<unknown,unknown,unknown,setWritingToQu
             throw createHttpError(404, "Conversation not found");
         }
 
-        const response = await UserModel.findById(senderId)
-        if(!response){
-            throw createHttpError(400,"setWritingTo missing response")
+        // A delayed stop for an old conversation must not clear a newer typing target.
+        const stopping = toNullCheck === "true";
+        const response = await UserModel.findOneAndUpdate(
+            stopping ? { _id: senderId, writingTo: receiverId } : { _id: senderId },
+            { $set: { writingTo: stopping ? null : receiverId } },
+            { new: true }
+        );
+        if (response) {
+            userSocketMap.get(receiverId)?.forEach(socketId => {
+                io.to(socketId).emit("socketSetWritingTo", {
+                    writingToUser: response,
+                    senderId: senderId.toString(),
+                    toNullCheck: stopping,
+                    selectedConversationId,
+                });
+            });
         }
-
-        //Socket.emit kısmı
-        const receiverSockets = userSocketMap.get(receiverId.toString())
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        function socketSetWritingTo(receiver:any, toNullCheck:boolean){
-            if(receiverSockets){
-                receiverSockets.forEach(eachSocketId =>{
-                    io.to(eachSocketId).emit("socketSetWritingTo",{
-                        writingToUser:receiver,
-                        senderId:senderId,
-                        toNullCheck:toNullCheck,
-                        selectedConversationId:selectedConversationId
-                    })
-                })
-            }
-        }
-
-        
-        if(toNullCheck=== "true"){
-            response.writingTo = null
-            await response.save()
-            socketSetWritingTo(response,true)
-        }
-        else{
-            response.writingTo = receiverId
-            await response.save()
-            socketSetWritingTo(response,false)
-        }
-
-        
-        
         res.status(200).json(response)
     } catch (error) {
         next(error)

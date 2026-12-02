@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import NavBar from './components/Navbar';
 import CategoryPage from './components/pages/CategoryPage';
@@ -6,8 +6,6 @@ import ServicesPage from './components/pages/ServicesPage';
 import OffersPage from './components/pages/OffersPage';
 import NotFoundPage from './components/pages/NotFoundPage';
 import LoginPage from './components/pages/LoginPage';
-import { User } from './models/user';
-import * as offers_api from "./network/offers_api"
 import * as chat_api from "./network/chat_api"
 import OfferPage2 from './components/pages/OfferPage2';
 import CreateOfferPage from './components/pages/CreateOfferPage';
@@ -21,14 +19,13 @@ import connectSocket from "./socket"
 import SoldOffersPage from './components/pages/SoldOffersPage';
 import BoughtOffersPage from './components/pages/BoughtOffersPage';
 import ChatPage from './components/pages/ChatPage';
-import { Conversation, Message } from './models/chat';
 import ClassCounterTestPage from './components/deneysel/pages/ClassCounterTestPage';
 import ReduxTestPage from './components/deneysel/pages/ReduxTestPage';
 import AdminPage from './components/pages/AdminPage';
 import { fetchUser,clearUser } from './store/features/user/userSlice';
 import { useDispatch,useSelector } from 'react-redux';
 import { AppDispatch,RootState } from './store/store'
-import { toast, ToastContainer } from "react-toastify"
+import { ToastContainer } from "react-toastify"
 
 
 function App() {
@@ -60,44 +57,31 @@ function App() {
     }
   }
 
-  async function fetchMessages() {
-          try {
-              const userIdResponse = user?._id // await offers_api.getloggedInUserId()
-              const conversationsResponse = await chat_api.fetchAllConversations()
-              let unseenCount = 0
-              conversationsResponse.forEach((conversation: Conversation) => {
-                  conversation.messages.forEach((message: Message) => {
-                      if (message.senderId._id !== userIdResponse  && message.seenByReceiver === false) {
-                          unseenCount++
-                      }
-                  })
-              })
-          setMessageLenght(unseenCount)
-          } catch (error) {
-              alert(error)
-          }
-      }
-  
-  function setSocketMessageCount(param?:number){
-    if(param){
-      setMessageLenght((prev)=>prev-param)
+  const countRevision = useRef(0);
+  const invalidateMessageCount = useCallback(() => { countRevision.current++; }, []);
+  const setSocketMessageCount = useCallback(async () => {
+    const revision = ++countRevision.current;
+    if (!user?._id) return;
+    try {
+      const conversations = await chat_api.fetchAllConversations();
+      if (revision !== countRevision.current) return;
+      setMessageLenght(conversations.reduce((total, conversation) => total + conversation.messages.filter(
+        message => message.receiverId._id === user._id && !message.seenByReceiver
+      ).length, 0));
+    } catch (error) {
+      console.error("Unread message count could not be refreshed", error);
     }
-    else{
-      setMessageLenght((prev)=>prev+1)
-    }
-    
-  }
+  }, [user?._id]);
 
   useEffect(()=>{
     dispatch(fetchUser())
-  },[])
+  },[dispatch])
 
-  useEffect(()=>{
-    if(user){
-      fetchMessages()
-    }
-  },[user])
-
+  useEffect(() => {
+    setMessageLenght(0);
+    void setSocketMessageCount();
+    return invalidateMessageCount;
+  }, [setSocketMessageCount, invalidateMessageCount]);
 
   const [socket,setSocket] = useState<any>()
 
@@ -108,9 +92,12 @@ function App() {
     
      newSocket.on("connect", () => {
     console.log("Sunucuya bağlandık! ID:", newSocket.id)
+    void setSocketMessageCount();
     // setUserOnline()  //setUserOffline backend server.ts de olduğu için bunu da oraya taşıdım
   });
   
+  newSocket.on("newMessageNotification", setSocketMessageCount);
+  newSocket.on("socketSetSeenByReceiverTrue", setSocketMessageCount);
   newSocket.on("serverdanMesaj", (data:any) => {
     alert(data.message + data.from)
     console.log("serverdan mesaj:", data.message);
@@ -128,10 +115,12 @@ function App() {
     newSocket.disconnect(); // eski socket kapatılıyor
     newSocket.off("connect");
     newSocket.off("disconnect");
+    newSocket.off("newMessageNotification", setSocketMessageCount);
+    newSocket.off("socketSetSeenByReceiverTrue", setSocketMessageCount);
   }
 }
 // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [user]);
+}, [user?._id, setSocketMessageCount]);
 
 
 

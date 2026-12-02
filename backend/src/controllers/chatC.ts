@@ -95,7 +95,7 @@ export const setSeenByReceiverTrue:RequestHandler<unknown,unknown,unknown,setSee
 
         const messageIds = conversation.messages.map(id => id.toString());
         if (result.modifiedCount > 0) {
-            const senderSockets = userSocketMap.get(senderId.toString());
+            const senderSockets = [...(userSocketMap.get(senderId.toString()) ?? []), ...(userSocketMap.get(receiverId.toString()) ?? [])];
             senderSockets?.forEach(eachSocketId => {
                 io.to(eachSocketId).emit("socketSetSeenByReceiverTrue", {
                     conversationId: conversation._id.toString(),
@@ -114,116 +114,84 @@ export const setSeenByReceiverTrue:RequestHandler<unknown,unknown,unknown,setSee
 }
 
 
-export const sendMessage:RequestHandler= async (req, res, next) => {
-    const senderId = req.session.userId
-    
+export const sendMessage: RequestHandler = async (req, res, next) => {
     try {
-        const { message, receiverId, messageTemporaryId } = req.body ?? {};
-        if(!senderId){
-            throw createHttpError(401, "User not authenticated")
-        } 
+        if (!req.session.userId) throw createHttpError(401, "User not authenticated");
+        const senderId = req.session.userId.toString().toLowerCase();
+        const { message, receiverId: rawReceiverId, messageTemporaryId } = req.body ?? {};
         if (typeof message !== "string" || !message.trim() || message.length > 10000) {
-            throw createHttpError(400,"sendMessage message eksik")
-        } 
-        if (typeof receiverId !== "string" || !isObjectIdOrHexString(receiverId) || receiverId.toLowerCase() === senderId.toString()) {
-            throw createHttpError(400,"sendMessage receiverId eksik")
-        } 
-        if (typeof messageTemporaryId !== "string" || !messageTemporaryId || messageTemporaryId.length > 100) {
-            throw createHttpError(400,"sendMessage messageTemporaryId eksik")
-        } 
-        
+            throw createHttpError(400, "Invalid message");
+        }
+        if (typeof rawReceiverId !== "string" || !isObjectIdOrHexString(rawReceiverId)) {
+            throw createHttpError(400, "Invalid receiver ID");
+        }
+        const receiverId = rawReceiverId.toLowerCase();
+        if (receiverId === senderId) throw createHttpError(400, "Invalid receiver ID");
+        if (typeof messageTemporaryId !== "string" || !messageTemporaryId.trim() || messageTemporaryId.length > 100) {
+            throw createHttpError(400, "Invalid message ID");
+        }
         if (!await UserModel.exists({ _id: receiverId })) throw createHttpError(404, "Receiver not found");
+        const participantKey = [senderId, receiverId].sort().join(":");
 
-        let conversation = await ConversationModel.findOne({participants:{ $all: [senderId,receiverId]}})
-        let startOfConversation = false
-        if(!conversation){
-            conversation = await ConversationModel.create({
-                participants: [senderId, receiverId]
-            })
-            startOfConversation = true
-        }
-
-        const newMessage = new MessageModel({
-            senderId:senderId,
-            receiverId:receiverId,
-            message:message,
-            sent:true
-        })
-
-        if(newMessage){
-            conversation.messages.push(newMessage._id)
-        }
-
-        await ConversationModel.db.transaction(async session => {
-            await newMessage.save({ session });
-            await conversation.save({ session });
-        });
-
-        const fetchedConversation = await ConversationModel.findById(conversation._id).populate({path:"messages",
-        populate:[
-            {path:"senderId", model: "User"},
-            {path:"receiverId", model: "User"},
-        ]
-        }).populate("participants")
-
-        const fetchedMessage = await MessageModel.findById(newMessage._id).populate("senderId").populate("receiverId")
-        
-        // const fetchedMessage = fetchedConversation?.messages.find(message => message._id.toString() === newMessage._id.toString())
-
-        //Socket.emit kısmı
-        const receiverSockets = userSocketMap.get(receiverId)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        function socketSendFirstMessage(fetchedMessage:any,fetchedConversation:any){
-            if(receiverSockets){
-                receiverSockets.forEach(eachSocketId =>{
-                    io.to(eachSocketId).emit("socketSendFirstMessage",{
-                        message:fetchedMessage,
-                        conversation:fetchedConversation
-                    })
-                    io.to(eachSocketId).emit("newMessageNotification",{
-                       
-                    })
-                })
+        // Transaction retries recreate the documents from the current database snapshot.
+        // A concurrent first message can lose the unique-key race: retry the whole transaction.
+        async function persistMessage() {
+            for (let attempt = 0; ; attempt++) {
+                try {
+                    return await ConversationModel.db.transaction(async session => {
+                        const existing = await MessageModel.findOne({ senderId, clientMessageId: messageTemporaryId }).session(session);
+                        if (existing) {
+                            if (existing.receiverId.toString() !== receiverId || existing.message !== message) {
+                                throw createHttpError(409, "Message ID already used for a different message");
+                            }
+                            const conversation = await ConversationModel.findOne({ messages: existing._id, participants: senderId }).session(session);
+                            if (!conversation) throw createHttpError(409, "Message conversation not found");
+                            return { conversationId: conversation._id, messageId: existing._id, firstMessageCheck: false, created: false };
+                        }
+                        const participants = { $all: [senderId, receiverId], $size: 2 };
+                        let conversation = await ConversationModel.findOne({ participants }).sort({ createdAt: 1, _id: 1 }).session(session);
+                        const firstMessageCheck = !conversation;
+                        if (!conversation) conversation = new ConversationModel({ participants: [senderId, receiverId], participantKey });
+                        conversation.participantKey = participantKey;
+                        const newMessage = new MessageModel({ senderId, receiverId, message, clientMessageId: messageTemporaryId, sent: true });
+                        await newMessage.save({ session });
+                        conversation.messages.push(newMessage._id);
+                        await conversation.save({ session });
+                        return { conversationId: conversation._id, messageId: newMessage._id, firstMessageCheck, created: true };
+                    });
+                } catch (error) {
+                    if (attempt >= 2 || !(error && typeof error === "object" && "code" in error && error.code === 11000)) throw error;
+                }
             }
         }
-        
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        function socketSendDefaultMessage(fetchedMessage:any,fetchedConversation:any){
-            if(receiverSockets){
-                receiverSockets.forEach(eachSocketId =>{
-                    io.to(eachSocketId).emit("socketSendDefaultMessage",{
-                        message:fetchedMessage,
-                        conversation:fetchedConversation
-                    })
-                    io.to(eachSocketId).emit("newMessageNotification",{
-                       
-                    })
-                })
+        const result = await persistMessage();
+        if (!result) throw createHttpError(500, "Message could not be saved");
+        const fetchedConversation = await ConversationModel.findById(result.conversationId).populate({
+            path: "messages", populate: [{ path: "senderId", model: "User" }, { path: "receiverId", model: "User" }],
+        }).populate("participants");
+        const fetchedMessage = await MessageModel.findById(result.messageId).populate("senderId").populate("receiverId");
+        if (result.created) {
+            const event = result.firstMessageCheck ? "socketSendFirstMessage" : "socketSendDefaultMessage";
+            // The sender's other tabs also need the committed message. Clients deduplicate by ID.
+            for (const userId of [receiverId, senderId]) {
+                userSocketMap.get(userId)?.forEach(socketId => {
+                    io.to(socketId).emit(event, { message: fetchedMessage, conversation: fetchedConversation, messageTemporaryId });
+                    if (userId === receiverId) io.to(socketId).emit("newMessageNotification", { messageId: result.messageId.toString() });
+                });
             }
         }
-        
-
-        if(startOfConversation){
-            socketSendFirstMessage(fetchedMessage,fetchedConversation)
-            
-            res.status(200).json({firstMessageCheck:true, fetchedConversation:fetchedConversation,fetchedMessage:fetchedMessage,messageTemporaryId:messageTemporaryId})
-        }
-        else{
-            socketSendDefaultMessage(fetchedMessage,fetchedConversation)
-            res.status(200).json({fetchedConversation:fetchedConversation, fetchedMessage:fetchedMessage,messageTemporaryId:messageTemporaryId})
-        }
-        
+        res.status(200).json({ firstMessageCheck: result.firstMessageCheck, fetchedConversation, fetchedMessage, messageTemporaryId });
     } catch (error) {
-        next(error)
+        next(error);
     }
-}
-
-
-
+};
 
 export const deleteAllConversationsAndMessages:RequestHandler= async(req,res,next)=>{  //Postman için tüm collection silme requesti, websitesinde yok
     try {
-        Promise.all([await ConversationModel.deleteMany({}), await MessageModel.deleteMany({})]) 
+        await ConversationModel.db.transaction(async session => {
+            await ConversationModel.deleteMany({}, { session });
+            await MessageModel.deleteMany({}, { session });
+        });
         res.status(200).json(true)
     } catch (error) {
         next(error)

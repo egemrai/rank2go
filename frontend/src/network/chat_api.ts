@@ -1,5 +1,5 @@
 
-import { Conversation } from "../models/chat"
+import { Conversation, Message } from "../models/chat"
 
 async function fetchData(input: RequestInfo, init?: RequestInit) {
     const response = await fetch(input, init)
@@ -24,7 +24,20 @@ export async function fetchAllConversations(): Promise<Conversation[]> {
     return response.json()
 }
 
-export async function sendMessage(credentials:any) {
+export interface SendMessageInput {
+    message: string;
+    receiverId: string;
+    messageTemporaryId: string;
+}
+
+export interface SendMessageResponse {
+    firstMessageCheck?: boolean;
+    fetchedConversation: Conversation;
+    fetchedMessage: Message;
+    messageTemporaryId: string;
+}
+
+export async function sendMessage(credentials: SendMessageInput): Promise<SendMessageResponse> {
     const response = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/chat/sendMessage`,{
         method:"POST",
         headers:{
