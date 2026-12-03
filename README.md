@@ -1,2 +1,2 @@
-# 3G3
-wordle for react training
+# Rank2Go
+Rank2Go oyun hizmetleri ve dijital ?r?n pazaryeri.

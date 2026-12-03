@@ -1,60 +1,58 @@
-import { useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
-import * as OffersApi from "../../network/offers_api"
-import { User as UserModel } from "../../models/user";
+import * as OffersApi from "../../network/offers_api";
+import { User } from "../../models/user";
 import { OfferSmall } from "../../models/offerSmall";
 import OfferPage from "./OfferPage1";
 
-
-interface OfferPage2Props{
-    user: UserModel|null,
-    socket:any
+interface OfferPage2Props {
+    user: User | null;
+    socket: any;
 }
 
-const OfferPage2 = ({user, socket}:OfferPage2Props) => {
-    const location = useLocation()
+const OfferPage2 = (props: OfferPage2Props) => {
+    const location = useLocation();
+    const params = new URLSearchParams(location.search);
+    const offerId = params.get("_id");
+    const serviceName = params.get("serviceName");
+    if (!offerId?.trim() || !serviceName?.trim()) return <Navigate to="/category" replace />;
+    return <OfferDetails key={serviceName + ":" + offerId} {...props} offerId={offerId} serviceName={serviceName} />;
+};
 
-    const searchParams = new URLSearchParams(location.search)
-    const searchOfferId = searchParams.get("_id")
-    const searchServiceName = searchParams.get("serviceName")
-    if(!searchOfferId || !searchServiceName){
-        throw new Error("url id ve serviceName yok")
-    }
-    //URL olmadan state ile veri göndermek için kullandım, search daha iyi sanırım, state kullanınca f5 atıldığında veriler yüklenmiyor gibi
-    //const offer = location.state.offerSmall
-    //URLDEN Gelen data ile search kullanarak yapmaya karar verdim
-  
-    const [offer, setOffer] = useState<OfferSmall|null>(null)
+const OfferDetails = ({ user, socket, offerId, serviceName }: OfferPage2Props & { offerId: string; serviceName: string }) => {
+    const [offer, setOffer] = useState<OfferSmall | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
-    async function fetchOffer(){
+    useEffect(() => {
+        const previousBackground = document.body.style.backgroundColor;
+        document.body.style.backgroundColor = "#FAFAFA";
+        return () => { document.body.style.backgroundColor = previousBackground; };
+    }, []);
+
+    useEffect(() => {
+        let active = true;
+        setOffer(null);
+        setLoading(true);
+        setError("");
+        async function load() {
             try {
-                if(!searchServiceName || !searchOfferId) throw Error
-                const fetchedOffer = await OffersApi.fetchOffer(searchServiceName,searchOfferId)
-                if(fetchedOffer)
-                setOffer(fetchedOffer)
-            } catch (error) {
-                console.error(error)
+                const fetchedOffer = await OffersApi.fetchOffer(serviceName, offerId);
+                if (!fetchedOffer) throw new Error("İlan bulunamadı.");
+                if (active) setOffer(fetchedOffer);
+            } catch (err) {
+                if (active) setError(err instanceof Error ? err.message : "İlan yüklenemedi.");
+            } finally {
+                if (active) setLoading(false);
             }
         }
-    
-        useEffect(()=>{
-            document.body.style.backgroundColor= "#FAFAFA"
-            fetchOffer()
-        },[])
-        
-    return (
-        <>
-            {offer!==null &&
-                <OfferPage
-                socket={socket}
-                offer={offer}
-                user={user}/>
-            }
-        </>
+        void load();
+        return () => { active = false; };
+    }, [offerId, serviceName]);
 
-    );
-}
-
-
+    if (loading) return <p role="status">İlan yükleniyor...</p>;
+    if (error || !offer) return <div role="alert"><p>{error || "İlan bulunamadı."}</p><Link to="/category">Kategorilere dön</Link></div>;
+    return <OfferPage socket={socket} offer={offer} user={user} />;
+};
 
 export default OfferPage2;

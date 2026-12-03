@@ -3,7 +3,7 @@ version: "3.9"
 services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.12.2
-    container_name: 3g3-elasticsearch
+    container_name: rank2go-elasticsearch
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
@@ -24,7 +24,7 @@ services:
 
   filebeat:
     image: docker.elastic.co/beats/filebeat:8.12.2
-    container_name: 3g3-filebeat
+    container_name: rank2go-filebeat
     user: root
     depends_on:
       elasticsearch:
@@ -38,7 +38,7 @@ services:
 
   backend:
     build: ./backend
-    container_name: 3g3-backend
+    container_name: rank2go-backend
     env_file: ./backend/.env.prod
     expose:
       - "5000"        # container içi
@@ -51,7 +51,7 @@ services:
       context: ./frontend
       args:
         REACT_APP_BACKEND_URL: "https://elugemna.store"
-    container_name: 3g3-frontend
+    container_name: rank2go-frontend
     env_file: ./frontend/.env.prod
     expose:
       - "80"
@@ -63,7 +63,7 @@ services:
 
   redis:
     image: redis:7
-    container_name: 3g3-redis
+    container_name: rank2go-redis
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "egemuwu"]
     volumes:
       - redisdata:/data
@@ -73,7 +73,7 @@ services:
 
   offer-worker:
     build: ./backend
-    container_name: 3g3-offer-worker
+    container_name: rank2go-offer-worker
     command: node dist/jobs/worker/offer.js
     env_file: ./backend/.env.prod
     depends_on:
@@ -83,7 +83,7 @@ services:
 
   nginx:
     image: nginx:latest
-    container_name: 3g3-nginx
+    container_name: rank2go-nginx
     depends_on:
       - frontend
       - backend

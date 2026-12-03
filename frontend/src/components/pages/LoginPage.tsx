@@ -170,8 +170,8 @@ const LoginPage= ({onLoginSuccess, onSignupSuccessfull}:LoginPageProps) => {
                         >
                         Log In
             </Button>
-            <p className={`${style.NewTo3G3}`}>
-              New to 3G3?
+            <p className={`${style.NewToRank2Go}`}>
+              New to Rank2Go?
               <Nav.Link onClick={()=>{setShowLoginForm(false)
                                       setshowSignUpForm(true)} 
                                 } 
@@ -310,7 +310,7 @@ const LoginPage= ({onLoginSuccess, onSignupSuccessfull}:LoginPageProps) => {
                         >
                         Sign Up
             </Button>
-            <p className={`${style.NewTo3G3}`}>
+            <p className={`${style.NewToRank2Go}`}>
               Already have an account?
               <Nav.Link onClick={()=>{setShowLoginForm(true)
                                       setshowSignUpForm(false)} 

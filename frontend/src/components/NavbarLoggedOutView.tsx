@@ -22,7 +22,7 @@ const NavbarLoggedOutView = () => {
         <Navbar className={` ${style.Navbar } `}  expand="sm" sticky="top">
             <Container className= {` ms-auto`}>
                 <Navbar.Brand className={`mx-auto ${style.textWhite}`} as={Link}  to={"/"}>
-                    3G3
+                    Rank2Go
                 </Navbar.Brand>
                 
                 <Navbar.Toggle aria-controls="main-navbar"/>

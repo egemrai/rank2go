@@ -1,11 +1,11 @@
 module.exports = ({ p, h, note, list, table, steps, flow, cols, code, source }) => {
     const pages = [];
     const add = (section, title, body, className = '') => pages.push({ section, title, body, className });
-    const ref = ids => `<p class="small">Teknik kaynak: ${ids.map(id => `<a href="#ref-${id}">[${id}]</a>`).join(' · ')}. Kod açıklamaları 3G3 projesinin mevcut uygulamasına dayanır.</p>`;
+    const ref = ids => `<p class="small">Teknik kaynak: ${ids.map(id => `<a href="#ref-${id}">[${id}]</a>`).join(' · ')}. Kod açıklamaları Rank2Go projesinin mevcut uygulamasına dayanır.</p>`;
     const takeaway = text => note('AKLINDA KALSIN', text, 'green');
 
     add('Çalışma rehberi', 'Backend<br>Ders Notları', `
-        <span class="cover-badge">3G3 PROJESİ ÜZERİNDEN</span>
+        <span class="cover-badge">Rank2Go PROJESİ ÜZERİNDEN</span>
         <div class="subtitle">Eş zamanlı satın alma, güvenli oturumlar ve gerçek zamanlı bağlantılar.</div>
         <div class="spectrum"><span style="background:#569cd6"></span><span style="background:#dcdcaa"></span><span style="background:#c586c0"></span><span style="background:#6a9955"></span><span style="background:#4ec9b0"></span></div>
         ${p('Her derste aynı sırayı izle: <b>temel kavram → projedeki hata → olası sonuç → çözüm kodu → kodun gerekçesi.</b>')}

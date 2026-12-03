@@ -140,7 +140,7 @@ const NavbarLoggedInView = ({signInUser, onLogoutSuccessfull,socket,messageLengh
         <Navbar className={` ${style.Navbar } `}  expand="xl" sticky="top">
             <Container className= {` ms-auto`}>
                 <Navbar.Brand  className={`mx-auto ${style.textWhite}`} as={Link}  to={"/"}>
-                    3G3
+                    Rank2Go
                 </Navbar.Brand>
                 {/* as={Link}  to={"/"} */}
                 {/* onClick={() =>(window.location.href = "/")  } */}

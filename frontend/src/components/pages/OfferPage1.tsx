@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import * as OffersApi from "../../network/offers_api"
 import { Button, Col, Container, Form, Row } from "react-bootstrap";
 import style from "../../styles/OfferPage.module.css"
@@ -36,18 +36,11 @@ const OfferPage1 = ({user, offer, socket}:OfferPageProps) => {
            }})
 
     let buyAmount = watch("buyAmount")
-    const [buyButton, setBuyButton] = useState<boolean>(false) //satıcı kendi ürün sayfasına gelirse chat ve buy butonu disable için
-    const [totalAmount, setTotalAmount] = useState<number>(price)
-        
-    useEffect(()=>{
-        if(user?.username===satıcıUsername || user===null){
-            setBuyButton(true)
-        }
-        
-    },[user])
+    const buyButton = !user || user._id === offer.sellerId;
+    const [totalAmount, setTotalAmount] = useState<number>(price);
 
-    
     const buyOffer = async(credentials:any)=>{
+        if (buyButton) return;
         try {
             const fetchedOffer = await OffersApi.fetchOffer(serviceName,offerId)
             const date2 =new Date(fetchedOffer.updatedAt)

@@ -1,65 +1,48 @@
-import { useEffect, useState } from "react"
-import { useParams } from "react-router-dom"
-import { Service as ServiceModel } from "../../models/service"
-import * as OffersApi from "../../network/offers_api"
-import { Col, Container, Row } from "react-bootstrap"
-import Service from "../Service"
-
-
-//eski ismi ServicesContainer idi
-
+import { useEffect, useState } from "react";
+import { Navigate, useParams } from "react-router-dom";
+import { Service as ServiceModel } from "../../models/service";
+import * as OffersApi from "../../network/offers_api";
+import { Col, Container, Row } from "react-bootstrap";
+import Service from "../Service";
 
 const ServicesPage = () => {
-    const URLcategory= useParams<{category: string}>()
-    
-    const [services, setServices] = useState<ServiceModel[]>([])
+    const { category } = useParams<{ category: string }>();
+    if (!category) return <Navigate to="/category" replace />;
+    return <CategoryServices key={category} category={category} />;
+};
 
+const CategoryServices = ({ category }: { category: string }) => {
+    const [services, setServices] = useState<ServiceModel[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
     useEffect(() => {
-     
-        async function getServices(){
+        let active = true;
+        setServices([]);
+        setLoading(true);
+        setError("");
+        async function load() {
             try {
-                if(!URLcategory.category){
-                    throw new Error("URLcategory yok")
-                }
-                const fetchedServices = await OffersApi.fetchServices(URLcategory.category)
-                setServices(fetchedServices)
-                    
-            } catch (error) {
-                console.error(error)
+                const fetchedServices = await OffersApi.fetchServices(category);
+                if (active) setServices(fetchedServices);
+            } catch (err) {
+                if (active) setError(err instanceof Error ? err.message : "Hizmetler yüklenemedi.");
+            } finally {
+                if (active) setLoading(false);
             }
-            }
-        getServices()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])   //URLcategory.category ekledim buraya denemek için bakıcaz
+        }
+        void load();
+        return () => { active = false; };
+    }, [category]);
 
-    const servicesGrid=
-    <Row sm={1} md={2} xl={3}>
-        {services.map(service => (
-            <Col key={service._id}>
-                <Service
-                service={service}
-                />
-            </Col>
-        ))}   
-    </Row>
+    return <Container>
+        {loading ? <p role="status">Hizmetler yükleniyor...</p>
+            : error ? <p role="alert">{error}</p>
+            : services.length > 0 ? <Row sm={1} md={2} xl={3}>
+                {services.map(service => <Col key={service._id}><Service service={service} /></Col>)}
+            </Row> : <p>Bu kategoriye ait hizmet bulunamadı.</p>}
+        <p>{category} services</p>
+    </Container>;
+};
 
-    return(
-        <>
-            <Container>
-                {services.length>0
-                    ? servicesGrid
-                    : <p> services 0'dan fazla üyesi yok</p>}
-
-                <div>
-                    <p>{URLcategory.category} services</p>
-                </div>
-
-            </Container>
-        </>
-    )
-
-    
-}
-
-export default ServicesPage
+export default ServicesPage;

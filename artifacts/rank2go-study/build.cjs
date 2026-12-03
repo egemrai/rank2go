@@ -6,7 +6,7 @@ const { pathToFileURL } = require('node:url');
 const ts = require('../../backend/node_modules/typescript');
 
 const ROOT = path.resolve(__dirname, '../..');
-const OUTPUT = path.resolve(__dirname, '../3G3-Backend-Ders-Notlari.pdf');
+const OUTPUT = path.resolve(__dirname, '../Rank2Go-Backend-Ders-Notlari.pdf');
 const esc = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const p = text => `<p>${text}</p>`;
 const h = text => `<h2>${text}</h2>`;
@@ -121,13 +121,13 @@ tr:nth-child(even) td { background: #2b2c33; }
 .compact h1 { font-size: 23pt; }
 .references p { margin-bottom: 10px; font-size: 9.3pt; line-height: 1.45; }
 `;
-const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>3G3 · Backend Ders Notları</title><style>${css}</style></head><body>${pages.map((page, i) => `<section class="sheet ${page.className || ''}" id="sayfa-${i + 1}"><div class="running"><span>3G3 / BACKEND DERS NOTLARI</span><span>${esc(page.section || 'Çalışma rehberi')}</span></div><main class="content"><div class="eyebrow">${esc(page.kicker || page.section)}</div><h1>${page.title}</h1>${page.body}</main><div class="footer"><span>Proje kodu üzerinden · 02 Aralık 2026</span><span>${String(i + 1).padStart(2, '0')} / ${total}</span></div></section>`).join('')}</body></html>`;
+const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Rank2Go · Backend Ders Notları</title><style>${css}</style></head><body>${pages.map((page, i) => `<section class="sheet ${page.className || ''}" id="sayfa-${i + 1}"><div class="running"><span>Rank2Go / BACKEND DERS NOTLARI</span><span>${esc(page.section || 'Çalışma rehberi')}</span></div><main class="content"><div class="eyebrow">${esc(page.kicker || page.section)}</div><h1>${page.title}</h1>${page.body}</main><div class="footer"><span>Proje kodu üzerinden · 02 Aralık 2026</span><span>${String(i + 1).padStart(2, '0')} / ${total}</span></div></section>`).join('')}</body></html>`;
 const htmlPath = path.join(__dirname, 'ders-notlari.html');
 fs.writeFileSync(htmlPath, html);
 
 async function render() {
     const keepAlive = setInterval(() => {}, 1000);
-    const profile = fs.mkdtempSync(path.join(os.tmpdir(), '3g3-study-chrome-'));
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'rank2go-study-chrome-'));
     const browser = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', [
         '--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--disable-background-networking',
         '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--user-data-dir=' + profile, 'about:blank',

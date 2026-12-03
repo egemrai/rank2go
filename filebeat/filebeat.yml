@@ -9,7 +9,7 @@ setup.template.pattern: "node-dev-logs*"
 # setup.template.pattern: "node-dev-logs-*"
 
 output.elasticsearch:
-  hosts: ["http://3g3-elasticsearch:9200"]
+  hosts: ["http://rank2go-elasticsearch:9200"]
   index: "node-dev-logs"
   # index: "node-dev-logs-%{+yyyy.MM.dd}"
 

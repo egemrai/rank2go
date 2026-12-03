@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from "react-router-dom"
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom"
 import style from "../../styles/TransactionPage.module.css"
 import { Button, Card, Col, Container, Form, Modal, ModalBody, Row } from "react-bootstrap"
 import React, { useEffect, useState } from "react"
@@ -9,7 +9,14 @@ import DetailsTransactionOffer from "../DetailsTransactionOffer"
 import { useForm } from "react-hook-form"
 import FormTransactionCredentials from "../FormTransactionCredentials"
 
-const TransactionPage = ()=>{
+const TransactionPage = () => {
+    const location = useLocation();
+    const offerId = (location.state as { id?: unknown } | null)?.id;
+    if (typeof offerId !== "string" || !offerId.trim()) return <Navigate to="/boughtOffers" replace />;
+    return <TransactionDetails key={offerId} offerId={offerId} />;
+};
+
+const TransactionDetails = ({ offerId }: { offerId: string }) => {
 
     const navigate = useNavigate()
     const location = useLocation()
@@ -18,15 +25,6 @@ const TransactionPage = ()=>{
     // const offerId = searchParams.get("id")
     const page = searchParams.get("page")
 
-    const offerId= location.state.id
-    console.log(offerId)
-
-    useEffect(() => {
-        if (!offerId) {
-            navigate("/errorPage"); // rotaya / koyman daha iyi
-        }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [offerId]);
 
     const {register, handleSubmit, formState : {errors, isSubmitting}}  = useForm<SoldOfferForm>({mode: "all"})
     const {register:register2, handleSubmit:handleSubmit2, formState : {errors:errors2, isSubmitting:isSubmitting2}}  = useForm<SoldOfferEditRatingForm>({mode: "all"})
