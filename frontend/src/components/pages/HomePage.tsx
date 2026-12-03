@@ -1,30 +1,90 @@
-import { Container } from "react-bootstrap"
-import style from "../../styles/HomePage.module.css"
-import { useEffect } from "react"
+import { useEffect } from "react";
+import { Container } from "react-bootstrap";
+import { FiHeadphones, FiShield, FiZap } from "react-icons/fi";
+import HomeCategories from "../HomeCategories";
+import HomeBrowsingHistory from "../HomeBrowsingHistory";
+import style from "../../styles/HomePage.module.css";
 
-const HomePage = ()=>{
+const HomePage = () => {
+    useEffect(() => {
+        const previousBackground = document.body.style.backgroundColor;
+        document.body.style.backgroundColor = "#FAFAFA";
 
-    const browsingHistoryCol= 2
+        return () => {
+            document.body.style.backgroundColor = previousBackground;
+        };
+    }, []);
 
-    useEffect(()=>{
-        document.body.style.backgroundColor= "#FAFAFA"
-    },[])
+    return (
+        <main className={style.page}>
+            <div className={style.hero}>
+                <img
+                    className={style.heroImage}
+                    src={`${process.env.PUBLIC_URL}/images/home-hero.png`}
+                    alt="Rank2Go gaming banner"
+                    loading="eager"
+                    decoding="async"
+                />
 
-    return(
-        <>
-        <img className={`${style.img}`}
-            src="https://media.licdn.com/dms/image/C4D12AQGDOOyHZm7ggQ/article-cover_image-shrink_600_2000/0/1624893322758?e=2147483647&v=beta&t=rxr_2gfYyCOaj-pTPauAW-USDMDz960iV4RwxVy0m3I"  
-            alt= {"test"}/>   
-        
-        <Container className={`${style.historyContainer}`}>
-            <h1 className={`${style.historyTitle}`}>Browsing History</h1>
-        </Container>
-        
-        </>
+            </div>
 
-        
-        
-    )
-}
+            <Container className={style.content}>
+                <section
+                    className={style.intro}
+                    aria-labelledby="home-hero-title"
+                >
+                    <h1 id="home-hero-title">
+                        Level up your game
+                    </h1>
+                    <p>
+                        Discover games, accounts and services on Rank2Go.
+                    </p>
+                </section>
 
-export default HomePage
+                <section
+                    className={style.benefits}
+                    aria-label="Our services"
+                >
+                    <div className={style.benefit}>
+                        <span className={style.benefitIcon}>
+                            <FiHeadphones aria-hidden="true" />
+                        </span>
+
+                        <div>
+                            <h2>24/7 Support</h2>
+                            <p>Help whenever you need it.</p>
+                        </div>
+                    </div>
+
+                    <div className={style.benefit}>
+                        <span className={style.benefitIcon}>
+                            <FiShield aria-hidden="true" />
+                        </span>
+
+                        <div>
+                            <h2>Secure Service</h2>
+                            <p>Shop with confidence.</p>
+                        </div>
+                    </div>
+
+                    <div className={style.benefit}>
+                        <span className={style.benefitIcon}>
+                            <FiZap aria-hidden="true" />
+                        </span>
+
+                        <div>
+                            <h2>Fast Delivery</h2>
+                            <p>Get back to gaming sooner.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <HomeCategories />
+
+                <HomeBrowsingHistory />
+            </Container>
+        </main>
+    );
+};
+
+export default HomePage;

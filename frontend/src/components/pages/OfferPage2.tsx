@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import * as OffersApi from "../../network/offers_api";
 import { User } from "../../models/user";
 import { OfferSmall } from "../../models/offerSmall";
+import { recordOfferView } from "../../utils/browsingHistory";
 import OfferPage from "./OfferPage1";
 
 interface OfferPage2Props {
@@ -39,7 +40,10 @@ const OfferDetails = ({ user, socket, offerId, serviceName }: OfferPage2Props & 
             try {
                 const fetchedOffer = await OffersApi.fetchOffer(serviceName, offerId);
                 if (!fetchedOffer) throw new Error("İlan bulunamadı.");
-                if (active) setOffer(fetchedOffer);
+                if (active) {
+                    setOffer(fetchedOffer);
+                    recordOfferView(fetchedOffer._id, fetchedOffer.serviceName);
+                }
             } catch (err) {
                 if (active) setError(err instanceof Error ? err.message : "İlan yüklenemedi.");
             } finally {
