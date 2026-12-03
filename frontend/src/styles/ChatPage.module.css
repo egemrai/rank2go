@@ -218,3 +218,27 @@
 .colorGreen{
     color: lightgreen;
 }
+.sendMessageControl:disabled {
+    background-color: rgb(111, 107, 107);
+    color: white;
+    opacity: 1;
+}
+
+.deliveryStatus {
+    color: #d1d5db;
+    font-size: 0.8rem;
+}
+
+.failedStatus {
+    color: #ffb4b4;
+    font-size: 0.8rem;
+}
+
+.retryMessageButton {
+    border: 0;
+    padding: 0 4px;
+    background: transparent;
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}

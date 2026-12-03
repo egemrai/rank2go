@@ -1,67 +1,17 @@
-import { useEffect, useState } from "react"
+import { Link } from "react-router-dom";
 
 const NotFoundPage = () => {
-
-
-const [stringifiedİnsan, setstringifiedİnsan] = useState("")
-const [insanParse, setinsanParse] = useState("")
-
-    interface Insan{
-        isim: string,
-        yaş: number,
-        soyisim: string,
-        boy: boolean
-    }
-
-    const insan= {
-        isim:"ege",
-        yaş: 22,
-        soyisim:"egemuge",
-        boy: false
-    }
-
-    
-
-
-     async function stringify(bir: Insan) {
-        return  await JSON.stringify(bir)   
-    }
-
-    // async function parse(iki:string) {
-    //     return await JSON.parse(iki)  
-    // }
-
-
-    // async function awaitFalan(){
-    //     setstringifiedİnsan(await stringify(insan))
-
-    //     setinsanParse(JSON.parse( stringifiedİnsan))
-    // }
-
-    const awaitFalan = async () =>{
-       setstringifiedİnsan(await stringify(insan))
-
-        // setinsanParse(JSON.parse( stringifiedİnsan))
-    }
-    
-    
-    // awaitFalan()
-    
-
-    useEffect(() => {
-        awaitFalan()
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      },[])
-
-
-
     return (
-        <div>
-            <p>page not found</p>
-            <p>{`${stringifiedİnsan}`}</p>
-            <p>{`${insanParse}`}</p>
-        </div>
+        <main
+            className="d-flex flex-column align-items-center justify-content-center text-center px-3 py-5"
+            style={{ minHeight: "calc(100vh - 70px)", backgroundColor: "#FAFAFA", color: "#212529" }}
+        >
+            <p className="text-primary fw-bold mb-3" style={{ fontSize: "6rem", lineHeight: 1 }}>404</p>
+            <h1 className="fs-3 mb-3">Sayfa bulunamadı</h1>
+            <p className="text-secondary mb-4">Aradığın sayfa mevcut değil veya taşınmış olabilir.</p>
+            <Link to="/" className="btn btn-primary">Ana sayfaya dön</Link>
+        </main>
     );
-}
- 
+};
+
 export default NotFoundPage;

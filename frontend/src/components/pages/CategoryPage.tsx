@@ -1,58 +1,49 @@
-import { useParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Category as CategoryModel } from "../../models/category";
-import * as OffersApi from "../../network/offers_api"
+import * as OffersApi from "../../network/offers_api";
 import { Col, Container, Row } from "react-bootstrap";
 import Category from "../Category";
 
 const CategoryPage = () => {
-    // const URLcategory= useParams<{category: string}>() //URLdeki :category datasını alıyoruz
-    
-    const [categories, setCategories] = useState<CategoryModel[]>([])
+    const [categories, setCategories] = useState<CategoryModel[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
     useEffect(() => {
-        document.body.style.backgroundColor= "#FAFAFA"
-        async function loadOffers() {
-          try {
-          const fetchedCategories = await OffersApi.fetchCategories()
-            setCategories(fetchedCategories)
-          } catch (error) {
-            console.error(error)
-          }
-        }
-        loadOffers()
-      }, [])
+        let active = true;
+        const previousBackground = document.body.style.backgroundColor;
+        document.body.style.backgroundColor = "#FAFAFA";
 
-      const categoriesGrid = 
-    <Row  xs={1} md={2} xl={3} >
-      {categories.map(category => (
-        <Col key={category._id}>
-          <Category
-          category= {category} 
-          
-          />
-        </Col>
-      ))}
-    </Row>
-
-
-    return (   
-        <>
-          <Container>
-            { categories.length >0
-                ? categoriesGrid
-                : <p>You don't have any categories yet</p>
+        async function loadCategories() {
+            try {
+                const fetchedCategories = await OffersApi.fetchCategories();
+                if (active) setCategories(fetchedCategories);
+            } catch {
+                if (active) setError("Categories could not be loaded. Please try again.");
+            } finally {
+                if (active) setLoading(false);
             }
-            <div>
-                <p>All categories:</p>
-            </div> 
-        
-          </Container>     
-        </>
-       
+        }
+
+        void loadCategories();
+        return () => {
+            active = false;
+            document.body.style.backgroundColor = previousBackground;
+        };
+    }, []);
+
+    return (
+        <Container>
+            {loading ? <p role="status">Loading categories...</p>
+                : error ? <p role="alert">{error}</p>
+                    : categories.length > 0 ? <Row xs={1} md={2} xl={3}>
+                        {categories.map(category => (
+                            <Col key={category._id}><Category category={category} /></Col>
+                        ))}
+                    </Row>
+                        : <p>No categories found.</p>}
+        </Container>
     );
-}
+};
 
-
- 
 export default CategoryPage;

@@ -12,6 +12,13 @@ interface ChatPageProps {
     socketMessageCount: (param?: number) => void;
 }
 
+interface OutgoingMessage {
+    input: chat_api.SendMessageInput;
+    temporary: Message;
+    status: "queued" | "sending" | "failed";
+    error?: string;
+}
+
 // HTTP acknowledgements, socket events and reconnect snapshots may contain the same message.
 function mergeConversation(list: Conversation[], incoming: Conversation, temporaryId?: string): Conversation[] {
     const previous = list.find(item => item._id === incoming._id);
@@ -43,17 +50,72 @@ const ChatPage = ({ socket, socketMessageCount }: ChatPageProps) => {
     const [draft, setDraft] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [sending, setSending] = useState(false);
-    const sendingRef = useRef(false);
-    const failedAttempt = useRef<chat_api.SendMessageInput>();
+    const [outbox, setOutbox] = useState<OutgoingMessage[]>([]);
+    const outboxRef = useRef<OutgoingMessage[]>([]);
+    const processingOutbox = useRef(false);
+    const localMessageTimes = useRef(new Map<string, string>());
     const mounted = useRef(false);
     const readInFlight = useRef(new Set<string>());
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const typing = useRef<{ receiverId: string; conversationId: string } | null>(null);
     const typingTimer = useRef<ReturnType<typeof setTimeout>>();
     const typingQueue = useRef<Promise<unknown>>(Promise.resolve());
-    const selected = useMemo(() => conversations.find(item => item._id === selectedId), [conversations, selectedId]);
+    const selected = useMemo(() => selectedId
+        ? conversations.find(item => item._id === selectedId)
+        : directReceiver && conversations.find(item => item.participants.some(user => user._id === directReceiver._id)),
+        [conversations, selectedId, directReceiver]);
     const receiver = selected?.participants.find(user => user._id !== sender?._id) ?? directReceiver;
+    const visibleMessages: (Message & { outgoing?: OutgoingMessage })[] = [
+        ...(selected?.messages ?? []),
+        ...outbox.filter(item => item.temporary.senderId._id === sender?._id && item.input.receiverId === receiver?._id)
+            .map(item => ({ ...item.temporary, outgoing: item })),
+    ].sort((a, b) => {
+        const time = (message: Message) => localMessageTimes.current.get(message.clientMessageId ?? "") ?? message.createdAt;
+        return new Date(time(a)).getTime() - new Date(time(b)).getTime();
+    });
+
+    const updateOutbox = useCallback((update: (items: OutgoingMessage[]) => OutgoingMessage[]) => {
+        outboxRef.current = update(outboxRef.current);
+        if (mounted.current) setOutbox(outboxRef.current);
+    }, []);
+
+    const reconcileConversation = useCallback((conversation: Conversation, temporaryId?: string) => {
+        setConversations(previous => mergeConversation(previous, conversation));
+        // A socket event or reconnect snapshot can confirm a message even if its HTTP reply was lost.
+        updateOutbox(items => items.filter(item => item.input.messageTemporaryId !== temporaryId &&
+            !conversation.messages.some(message => message.senderId._id === item.temporary.senderId._id &&
+                message.clientMessageId === item.input.messageTemporaryId)));
+    }, [updateOutbox]);
+
+    const processOutbox = useCallback(async () => {
+        if (processingOutbox.current) return;
+        processingOutbox.current = true;
+        try {
+            while (mounted.current) {
+                // A failed message pauses later messages to the same person, preserving their order.
+                const next = outboxRef.current.find((item, index, items) => item.status === "queued" &&
+                    !items.slice(0, index).some(earlier => earlier.input.receiverId === item.input.receiverId && earlier.status === "failed"));
+                if (!next) break;
+                const id = next.input.messageTemporaryId;
+                updateOutbox(items => items.map(item => item.input.messageTemporaryId === id ? { ...item, status: "sending" } : item));
+                try {
+                    const response = await chat_api.sendMessage(next.input);
+                    if (!mounted.current) return;
+                    reconcileConversation({
+                        ...response.fetchedConversation,
+                        messages: [...response.fetchedConversation.messages, response.fetchedMessage],
+                    }, id);
+                } catch (err) {
+                    if (!mounted.current) return;
+                    updateOutbox(items => items.map(item => item.input.messageTemporaryId === id ? {
+                        ...item, status: "failed", error: err instanceof Error ? err.message : "Mesaj gönderilemedi.",
+                    } : item));
+                }
+            }
+        } finally {
+            processingOutbox.current = false;
+        }
+    }, [reconcileConversation, updateOutbox]);
 
     const stopTyping = useCallback(() => {
         if (typingTimer.current) clearTimeout(typingTimer.current);
@@ -75,7 +137,7 @@ const ChatPage = ({ socket, socketMessageCount }: ChatPageProps) => {
                 const [user, fetched] = await Promise.all([offers_api.fetchloggedInUser(), chat_api.fetchAllConversations()]);
                 if (!active || request !== revision) return;
                 setSender(user);
-                setConversations(previous => fetched.reduce((list, item) => mergeConversation(list, item), previous));
+                fetched.forEach(item => reconcileConversation(item));
                 setError("");
             } catch (err) {
                 if (active && request === revision) setError(err instanceof Error ? err.message : "Mesajlar yüklenemedi.");
@@ -92,7 +154,9 @@ const ChatPage = ({ socket, socketMessageCount }: ChatPageProps) => {
             socket?.off("connect", refresh);
             document.body.style.backgroundColor = previousBackground;
         };
-    }, [socket, stopTyping]);
+    }, [socket, stopTyping, reconcileConversation]);
+
+    useEffect(() => { void processOutbox(); }, [outbox, processOutbox]);
 
     // Resolve direct links only after both the user and conversation list are ready.
     useEffect(() => {
@@ -117,9 +181,9 @@ const ChatPage = ({ socket, socketMessageCount }: ChatPageProps) => {
 
     useEffect(() => {
         const receive = (data: { conversation: Conversation; message: Message; messageTemporaryId?: string }) => {
-            setConversations(previous => mergeConversation(previous, {
+            reconcileConversation({
                 ...data.conversation, messages: [...data.conversation.messages, data.message],
-            }, data.message.senderId._id === sender?._id ? data.messageTemporaryId : undefined));
+            }, data.message.senderId._id === sender?._id ? data.messageTemporaryId : undefined);
         };
         const receipt = (data: { conversationId: string; messageSenderId: string; messageIds: string[] }) => {
             const ids = new Set(data.messageIds);
@@ -150,7 +214,7 @@ const ChatPage = ({ socket, socketMessageCount }: ChatPageProps) => {
             socket?.off("socketSetWritingTo", writing);
             socket?.off("socketUserPresence", presence);
         };
-    }, [socket, sender?._id]);
+    }, [socket, sender?._id, reconcileConversation]);
 
     useEffect(() => {
         const markRead = async () => {
@@ -179,14 +243,14 @@ const ChatPage = ({ socket, socketMessageCount }: ChatPageProps) => {
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView?.({ behavior: "auto" });
-    }, [selectedId, selected?.messages.length]);
-    useEffect(() => stopTyping, [selectedId, stopTyping]);
+    }, [selected?._id, visibleMessages.length]);
+    useEffect(() => stopTyping, [selected?._id, stopTyping]);
 
     function handleTyping(value: string) {
         setDraft(value);
-        if (!value.trim() || !receiver || !selectedId) { stopTyping(); return; }
+        if (!value.trim() || !receiver || !selected) { stopTyping(); return; }
         if (!typing.current) {
-            const active = { receiverId: receiver._id, conversationId: selectedId };
+            const active = { receiverId: receiver._id, conversationId: selected._id };
             typing.current = active;
             typingQueue.current = typingQueue.current.catch(() => {}).then(() =>
                 offers_api.setWritingTo(active.receiverId, false, active.conversationId)).catch(() => {});
@@ -195,46 +259,27 @@ const ChatPage = ({ socket, socketMessageCount }: ChatPageProps) => {
         typingTimer.current = setTimeout(stopTyping, 1500);
     }
 
-    async function sendMessage(event: FormEvent) {
+    function sendMessage(event: FormEvent) {
         event.preventDefault();
-        if (!sender || !receiver || !draft.trim() || sendingRef.current) return;
-        const message = draft;
-        const target = receiver;
-        const conversationId = selectedId;
-        const previousAttempt = failedAttempt.current;
-        const messageTemporaryId = previousAttempt?.receiverId === target._id && previousAttempt.message === message
-            ? previousAttempt.messageTemporaryId : crypto.randomUUID();
-        const input = { message, receiverId: target._id, messageTemporaryId };
+        if (!sender || !receiver || !draft.trim()) return;
+        const messageTemporaryId = crypto.randomUUID();
         const timestamp = new Date().toISOString();
-        const temporary: Message = { _id: messageTemporaryId, senderId: sender, receiverId: target, message,
-            sent: false, seenByReceiver: false, createdAt: timestamp, updatedAt: timestamp };
-        sendingRef.current = true;
-        setSending(true);
-        setError("");
+        const temporary: Message = {
+            _id: messageTemporaryId, clientMessageId: messageTemporaryId, senderId: sender, receiverId: receiver,
+            message: draft, sent: false, seenByReceiver: false, createdAt: timestamp, updatedAt: timestamp,
+        };
+        localMessageTimes.current.set(messageTemporaryId, timestamp);
+        updateOutbox(items => [...items, {
+            input: { message: draft, receiverId: receiver._id, messageTemporaryId }, temporary, status: "queued",
+        }]);
         setDraft("");
+        setError("");
         stopTyping();
-        if (conversationId) setConversations(previous => previous.map(item => item._id === conversationId
-            ? { ...item, messages: [...item.messages, temporary] } : item));
-        try {
-            const response = await chat_api.sendMessage(input);
-            failedAttempt.current = undefined;
-            if (!mounted.current) return;
-            setConversations(previous => mergeConversation(previous, {
-                ...response.fetchedConversation, messages: [...response.fetchedConversation.messages, response.fetchedMessage],
-            }, messageTemporaryId));
-            // Sending disables conversation changes until this acknowledgement is reconciled.
-            setSelectedId(response.fetchedConversation._id);
-            setDirectReceiver(null);
-        } catch (err) {
-            failedAttempt.current = input;
-            if (!mounted.current) return;
-            setConversations(previous => previous.map(item => ({ ...item, messages: item.messages.filter(item => item._id !== messageTemporaryId) })));
-            setDraft(message);
-            setError(err instanceof Error ? err.message : "Mesaj gönderilemedi.");
-        } finally {
-            sendingRef.current = false;
-            if (mounted.current) setSending(false);
-        }
+    }
+
+    function retryMessage(id: string) {
+        updateOutbox(items => items.map(item => item.input.messageTemporaryId === id && item.status === "failed"
+            ? { ...item, status: "queued", error: undefined } : item));
     }
 
     const dateText = (value: string, time = false) => new Date(value).toLocaleString(navigator.language || "tr-TR",
@@ -245,9 +290,9 @@ const ChatPage = ({ socket, socketMessageCount }: ChatPageProps) => {
                 const other = conversation.participants.find(user => user._id !== sender._id);
                 const lastMessage = conversation.messages[conversation.messages.length - 1];
                 const unread = conversation.messages.filter(message => message.receiverId._id === sender._id && !message.seenByReceiver).length;
-                return <div key={conversation._id} role="button" tabIndex={0} aria-disabled={sending}
+                return <div key={conversation._id} role="button" tabIndex={0}
                     className={`${style.conversation} ${selectedId === conversation._id ? style.selectedConversation : ""}`}
-                    onClick={() => { if (!sendingRef.current) { stopTyping(); setSelectedId(conversation._id); setDirectReceiver(null); setDraft(""); } }}
+                    onClick={() => { stopTyping(); setSelectedId(conversation._id); setDirectReceiver(null); setDraft(""); }}
                     onKeyDown={event => { if (event.key === "Enter") event.currentTarget.click(); }}>
                     <div className={style.conversationInfo}>
                         <div><p className={style.conversationInfoP}>{other?.username ?? "Silinmiş kullanıcı"}
@@ -268,19 +313,28 @@ const ChatPage = ({ socket, socketMessageCount }: ChatPageProps) => {
             <p className={style.line}> </p>
             {error && <p role="alert">{error}</p>}
             <div className={style.messagesDiv}>
-                {loading ? <p>Mesajlar yükleniyor...</p> : selected?.messages.length ? selected.messages.map(message =>
-                    <div key={message._id} className={message.senderId._id === sender?._id ? style.sentMessage : style.receivedMessage}>
+                {loading ? <p>Mesajlar yükleniyor...</p> : visibleMessages.length ? visibleMessages.map(message =>
+                    <div key={message.senderId._id === sender?._id ? message.clientMessageId ?? message._id : message._id}
+                        className={message.senderId._id === sender?._id ? style.sentMessage : style.receivedMessage}>
                         <p className={style.messageP}>{message.message}</p>
                         <div className={style.time_checkDiv}><span>{dateText(message.createdAt, true)} </span>
-                            {message.senderId._id === sender?._id && <span className={message.seenByReceiver ? style.messageTickColor : ""}>
-                                {message.sent ? "✓✓" : "✓"}</span>}</div>
+                            {message.outgoing ? <span className={message.outgoing.status === "failed" ? style.failedStatus : style.deliveryStatus}>
+                                {message.outgoing.status === "failed" ? <>
+                                    <span title={message.outgoing.error}>Gönderilemedi </span>
+                                    <button type="button" className={style.retryMessageButton}
+                                        onClick={() => retryMessage(message._id)}>Tekrar dene</button>
+                                </> : message.outgoing.status === "sending" ? "Sending…" : "Bekliyor"}
+                            </span> : message.senderId._id === sender?._id && <span
+                                title={message.seenByReceiver ? "Okundu" : "Gönderildi"}
+                                aria-label={message.seenByReceiver ? "Okundu" : "Gönderildi"}
+                                className={message.seenByReceiver ? style.messageTickColor : ""}>✓✓</span>}</div>
                     </div>) : <p className={style.receivedMessage}>{receiver ? "Sohbete başlamak için ilk mesajı gönder." : "Mesajlaşmak için bir kullanıcı seç."}</p>}
                 <div ref={messagesEndRef} />
             </div>
             <div className={style.sendMessageDiv}>
                 <Form id="sendMessageForm" onSubmit={sendMessage}>
                     <Form.Control as="textarea" aria-label="Mesaj" className={style.sendMessageControl}
-                        value={draft} maxLength={10000} disabled={!sender || !receiver || sending} onChange={event => handleTyping(event.target.value)}
+                        value={draft} maxLength={10000} disabled={!sender || !receiver} onChange={event => handleTyping(event.target.value)}
                         onInput={event => {
                             const element = event.currentTarget;
                             element.style.height = "40px";
@@ -292,7 +346,7 @@ const ChatPage = ({ socket, socketMessageCount }: ChatPageProps) => {
                         }} />
                 </Form>
                 <button type="submit" form="sendMessageForm" aria-label="Mesaj gönder" className={style.sendMessageButton}
-                    disabled={!sender || !receiver || !draft.trim() || sending}>{sending ? "..." : "->"}</button>
+                    disabled={!sender || !receiver || !draft.trim()}>→</button>
             </div>
         </div>
     </div>;

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import NavBar from './components/Navbar';
 import CategoryPage from './components/pages/CategoryPage';
 import ServicesPage from './components/pages/ServicesPage';
@@ -22,6 +22,8 @@ import ChatPage from './components/pages/ChatPage';
 import ClassCounterTestPage from './components/deneysel/pages/ClassCounterTestPage';
 import ReduxTestPage from './components/deneysel/pages/ReduxTestPage';
 import AdminPage from './components/pages/AdminPage';
+import AdminServerButtonsPage from './components/pages/AdminServerButtonsPage';
+import AdminUsersOffersPage from './components/pages/AdminUsersOffersPage';
 import { fetchUser,clearUser } from './store/features/user/userSlice';
 import { useDispatch,useSelector } from 'react-redux';
 import { AppDispatch,RootState } from './store/store'
@@ -175,7 +177,12 @@ function App() {
             <Route path='/classCounterTest' element={<ClassCounterTestPage/>}/>
             <Route path='/reduxTest' element={<ReduxTestPage/>}/>
 
-            <Route path='/egem/admin' element={<AdminPage/>}/>
+            <Route path='/admin' element={<AdminPage/>}>
+              <Route index element={<Navigate to="server-buttons" replace/>}/>
+              <Route path='server-buttons' element={<AdminServerButtonsPage/>}/>
+              <Route path='users-offers' element={<AdminUsersOffersPage/>}/>
+            </Route>
+            <Route path='/egem/admin' element={<Navigate to="/admin/server-buttons" replace/>}/>
 
             <Route
             path='/*'  //url üsttekilerden biri olmazsa, olanı kullanıyor

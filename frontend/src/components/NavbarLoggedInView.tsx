@@ -236,7 +236,7 @@ const NavbarLoggedInView = ({signInUser, onLogoutSuccessfull,socket,messageLengh
                                     <Dropdown.Item as={Link} to={"/manageOffer/?page=1"}>Manage Offer(s)</Dropdown.Item>
                                     {
                                         signInUser.role === 'admin' &&
-                                        <Dropdown.Item as={Link} to={"/egem/admin"}>Admin page</Dropdown.Item>
+                                        <Dropdown.Item as={Link} to={"/admin"}>Admin page</Dropdown.Item>
                                     }
                                 </Dropdown.Menu>
 

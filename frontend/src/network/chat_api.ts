@@ -38,16 +38,24 @@ export interface SendMessageResponse {
 }
 
 export async function sendMessage(credentials: SendMessageInput): Promise<SendMessageResponse> {
-    const response = await fetchData(`${process.env.REACT_APP_BACKEND_URL}/api/chat/sendMessage`,{
-        method:"POST",
-        headers:{
-        "Content-Type": "application/json",
-        
-        },credentials: "include",
-        body: JSON.stringify(credentials)
-    })
-
-    return response.json()
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    try {
+        const response = await fetchData(
+            process.env.REACT_APP_BACKEND_URL + "/api/chat/sendMessage", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify(credentials),
+                signal: controller.signal,
+            });
+        return await response.json();
+    } catch (error) {
+        if (controller.signal.aborted) throw new Error("Gönderim onayı alınamadı. Tekrar deneyebilirsin.");
+        throw error;
+    } finally {
+        clearTimeout(timeout);
+    }
 }
 
 export async function setSeenByReceiverTrue(conversationId:string): Promise<{ messageIds: string[] }> {

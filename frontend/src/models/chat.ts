@@ -9,6 +9,7 @@ export interface Conversation{  //populate kullandığım için type'ı bu şeki
 }
 
 export interface Message{
+    clientMessageId?: string;
     senderId:User
     receiverId:User
     message:string
