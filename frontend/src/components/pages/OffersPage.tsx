@@ -23,6 +23,14 @@ export interface getOffersReturnType{
 // eski ismi OffersContainer'dı
 
 const OffersPage= () => {
+    const { category, service } = useParams<{category: string, service: string}>();
+    const location = useLocation();
+    const username = new URLSearchParams(location.search).get("username");
+    // A different search result must initialize the destination's filters and data.
+    return <OffersList key={JSON.stringify([category, service, username])} />;
+};
+
+const OffersList = () => {
     const URLParams= useParams<{category: string, service: string}>()
     const location = useLocation()
     const navigate = useNavigate()

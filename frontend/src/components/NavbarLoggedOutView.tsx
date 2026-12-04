@@ -1,6 +1,7 @@
 import { Button, Container, Nav, Navbar } from "react-bootstrap"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import style from "../styles/NavBar.module.css"
+import NavbarSearch from "./NavbarSearch"
 
 
 interface NavbarLoggedOutViewProps{
@@ -19,22 +20,20 @@ const NavbarLoggedOutView = () => {
     
 
     return(
-        <Navbar className={` ${style.Navbar } `}  expand="sm" sticky="top">
-            <Container className= {` ms-auto`}>
-                <Navbar.Brand className={`mx-auto ${style.textWhite}`} as={Link}  to={"/"}>
-                    Rank2Go
-                </Navbar.Brand>
+        <Navbar className={` ${style.Navbar } `}  expand="xl" sticky="top">
+            <Container className={style.navContainer}>
+                <div className={style.navLeft}>
+                    <Navbar.Brand className={style.textWhite} as={Link} to="/">
+                        Rank2Go
+                    </Navbar.Brand>
+                    <Nav.Link className={style.textWhite} as={Link} to="/category">
+                        category
+                    </Nav.Link>
+                </div>
                 
+                <NavbarSearch />
                 <Navbar.Toggle aria-controls="main-navbar"/>
-                <Navbar.Collapse id="main-navbar">
-                    <Nav className="ms-4">
-                        <Nav.Link className={`ms-auto ${style.textWhite }`} as={Link} to="/category">
-
-                            category                        {/*<Link > //link değişince tüm sayfayı refreshlemesin diye 
-                                                                category   //as komutu ile Link kullanmak yerine nav.Link'i, Link gibi gösterebiliyoruz
-                                                          {   </Link> */}
-                        </Nav.Link>
-                    </Nav>
+                <Navbar.Collapse id="main-navbar" className={style.navActions}>
                     
                     
                     

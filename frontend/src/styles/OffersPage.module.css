@@ -7,12 +7,19 @@
 }
 
 .offersRow{
-    gap:  0px  !important;
+    row-gap: 16px;
     margin: 0% 0% !important;
     padding: 0% 0% !important;
     width: 100%;
-    max-width: 1100px;
+    max-width: 100%;
 
+}
+
+.offersRow > * {
+    display: flex;
+    padding-right: 8px;
+    padding-left: 8px;
+    min-width: 0;
 }
 
 .pageButtonDiv{

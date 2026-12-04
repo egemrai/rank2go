@@ -14,6 +14,27 @@ code {
     
 }
 
+/* Shared responsive container widths, capped at the viewport. */
+@media (min-width: 576px) {
+  .container { max-width: min(100%, 538.65px); }
+}
+
+@media (min-width: 768px) {
+  .container { max-width: min(100%, 718.2px); }
+}
+
+@media (min-width: 992px) {
+  .container { max-width: min(100%, 957.6px); }
+}
+
+@media (min-width: 1200px) {
+  .container { max-width: min(100%, 1137.15px); }
+}
+
+@media (min-width: 1400px) {
+  .container { max-width: min(100%, 1316.7px); }
+}
+
 
 
 

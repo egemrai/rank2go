@@ -15,7 +15,7 @@ import OfferCard from "./OfferSmall";
 import carouselStyle from "../styles/HomeCategories.module.css";
 import style from "../styles/HomeBrowsingHistory.module.css";
 
-const PAGE_SIZE = 5;
+const PAGE_SIZE = 4;
 
 const HomeBrowsingHistory = () => {
     const [entries, setEntries] = useState<BrowsingHistoryEntry[]>([]);
@@ -205,7 +205,7 @@ const HomeBrowsingHistory = () => {
                     <div
                         key={page}
                         id="home-history-grid"
-                        className={`${carouselStyle.gridPage} ${style.grid}`}
+                        className={style.grid}
                     >
                         {visibleOffers.map(offer => (
                             <div

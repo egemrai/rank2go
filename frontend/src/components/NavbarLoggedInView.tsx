@@ -6,6 +6,7 @@ import { useEffect, useState } from "react"
 import { SoldOffer } from "../models/SoldOffer"
 import { Socket } from "socket.io-client"
 import { User } from "../models/user"
+import NavbarSearch from "./NavbarSearch"
 
 interface NavbarLoggedInViewProps{
     signInUser: User,
@@ -138,23 +139,21 @@ const NavbarLoggedInView = ({signInUser, onLogoutSuccessfull,socket,messageLengh
 
     return(
         <Navbar className={` ${style.Navbar } `}  expand="xl" sticky="top">
-            <Container className= {` ms-auto`}>
-                <Navbar.Brand  className={`mx-auto ${style.textWhite}`} as={Link}  to={"/"}>
-                    Rank2Go
-                </Navbar.Brand>
+            <Container className={style.navContainer}>
+                <div className={style.navLeft}>
+                    <Navbar.Brand className={style.textWhite} as={Link} to="/">
+                        Rank2Go
+                    </Navbar.Brand>
+                    <Nav.Link className={style.textWhite} as={Link} to="/category">
+                        category
+                    </Nav.Link>
+                </div>
                 {/* as={Link}  to={"/"} */}
                 {/* onClick={() =>(window.location.href = "/")  } */}
                 {/* onClick={() =>navigate("/", { replace: true })  } */}
+                <NavbarSearch />
                 <Navbar.Toggle aria-controls="main-navbar"/>
-                <Navbar.Collapse id="main-navbar">
-                    <Nav className="ms-4">
-                        <Nav.Link className={`ms-auto ${style.textWhite }`} as={Link} to="/category">
-
-                            category                        {/*<Link > //link değişince tüm sayfayı refreshlemesin diye 
-                                                                category   //as komutu ile Link kullanmak yerine nav.Link'i, Link gibi gösterebiliyoruz
-                                                          {   </Link> */}
-                        </Nav.Link>
-                    </Nav>
+                <Navbar.Collapse id="main-navbar" className={style.navActions}>
                     
                     
                     
