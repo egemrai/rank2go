@@ -22,6 +22,7 @@
     "@types/morgan": "^1.9.9",
     "@types/pino": "^7.0.4",
     "@types/socket.io": "^3.0.1",
+    "@types/validator": "^13.15.11",
     "eslint": "^9.13.0",
     "eslint-plugin-react": "^7.37.1",
     "globals": "^15.11.0",
@@ -51,6 +52,8 @@
     "pino-http": "^11.0.0",
     "react-hook-form": "^7.69.0",
     "redis": "^5.10.0",
-    "socket.io": "^4.8.1"
+    "resend": "^6.41.0",
+    "socket.io": "^4.8.1",
+    "validator": "^13.15.35"
   }
 }

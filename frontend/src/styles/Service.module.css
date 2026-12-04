@@ -1,3 +1,16 @@
-.card{
-    margin: 4% 0;
+.card,
+.card:hover {
+    background: radial-gradient(ellipse at top, #315879, #152538 75%);
+}
+
+.placeholder {
+    position: absolute;
+    top: 12%;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    color: #b6ddf5;
+    font-size: clamp(2rem, 4vw, 3.5rem);
+    pointer-events: none;
 }

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Category as CategoryModel } from "../../models/category";
 import * as OffersApi from "../../network/offers_api";
-import { Col, Container, Row } from "react-bootstrap";
+import { Container } from "react-bootstrap";
 import Category from "../Category";
+import style from "../../styles/Catalog.module.css";
 
 const CategoryPage = () => {
     const [categories, setCategories] = useState<CategoryModel[]>([]);
@@ -33,14 +34,15 @@ const CategoryPage = () => {
     }, []);
 
     return (
-        <Container>
+        <Container className={style.page}>
+            <h1 className={style.title}>Categories</h1>
             {loading ? <p role="status">Loading categories...</p>
                 : error ? <p role="alert">{error}</p>
-                    : categories.length > 0 ? <Row xs={1} md={2} xl={3}>
+                    : categories.length > 0 ? <div className={style.categoryGrid}>
                         {categories.map(category => (
-                            <Col key={category._id}><Category category={category} /></Col>
+                            <Category key={category._id} category={category} />
                         ))}
-                    </Row>
+                    </div>
                         : <p>No categories found.</p>}
         </Container>
     );

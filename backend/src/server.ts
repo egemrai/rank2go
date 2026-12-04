@@ -13,6 +13,9 @@ import { getSocketUserId } from "./utils/socketSession";
 import { Conversation, Message } from "./models/chat";
 import SearchSync from "./models/searchSync";
 import { consumeRateLimit } from "./utils/rateLimit";
+import AccountTokenModel from "./models/accountToken";
+import AccountMailModel from "./models/accountMail";
+import { startAccountMailWorker } from "./jobs/accountMail";
 
 const port = env.PORT
 
@@ -74,6 +77,9 @@ mongoose.connect(env.MONGO_CONNECTION_STRING)
         await SearchSync.init();
         await Conversation.init();
         await Message.init();
+        await UserModel.init();
+        await AccountTokenModel.init();
+        await AccountMailModel.init();
 
         // The socket map belongs to this single backend process.
         // Clear online flags left behind by a previous process before accepting connections.
@@ -82,6 +88,8 @@ mongoose.connect(env.MONGO_CONNECTION_STRING)
             { $set: { online: false, lastOnline: new Date(), writingTo: null } }
         ).exec();
 
+        const stopAccountMail = startAccountMailWorker();
+        server.once("close", stopAccountMail);
         server.listen(port, () => {
             console.log("server running on port:" + port)
         })
@@ -145,6 +153,7 @@ io.on("connection", (socket) => {
 
     socket.on("test", async (payload) => {
         try {
+            if (!await UserModel.exists({ _id: userId, emailVerifiedAt: { $ne: null } })) return;
             if (!payload || typeof payload.targetUserId !== "string" ||
                 !mongoose.isObjectIdOrHexString(payload.targetUserId) ||
                 typeof payload.message !== "string" || !payload.message.trim() || payload.message.length > 2000) return;

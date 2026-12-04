@@ -1,16 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
 import { Category } from "../models/category";
 import * as OffersApi from "../network/offers_api";
 import style from "../styles/HomeCategories.module.css";
+import CategoryCard from "./Category";
 
 const PAGE_SIZE = 10;
-
-const CATEGORY_IMAGES: Partial<Record<string, string>> = {
-    lol: "homepage_category_lol.png",
-    valorant: "homepage_category_valorant.png",
-};
 
 const HomeCategories = () => {
     const [categories, setCategories] = useState<Category[]>([]);
@@ -120,31 +115,13 @@ const HomeCategories = () => {
                                 className={style.gridPage}
                                 aria-hidden={index !== page}
                             >
-                                {items.map(category => {
-                                    const image = CATEGORY_IMAGES[category.name.trim().toLowerCase()];
-
-                                    return (
-                                        <Link
-                                            key={category._id}
-                                            to={`/category/${encodeURIComponent(category.name)}`}
-                                            className={`${style.card} ${image ? style.imageCard : ""}`}
-                                            tabIndex={index === page ? 0 : -1}
-                                        >
-                                            {image && (
-                                                <img
-                                                    className={style.categoryImage}
-                                                    src={`${process.env.PUBLIC_URL}/images/homepage/categories/${image}`}
-                                                    alt=""
-                                                    loading="lazy"
-                                                    decoding="async"
-                                                />
-                                            )}
-                                            <span className={style.categoryName}>
-                                                {category.name}
-                                            </span>
-                                        </Link>
-                                    );
-                                })}
+                                {items.map(category => (
+                                    <CategoryCard
+                                        key={category._id}
+                                        category={category}
+                                        tabIndex={index === page ? 0 : -1}
+                                    />
+                                ))}
                             </div>
                         ))}
                     </div>

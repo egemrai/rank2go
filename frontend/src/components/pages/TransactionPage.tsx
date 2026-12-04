@@ -44,8 +44,23 @@ const TransactionDetails = ({ offerId }: { offerId: string }) => {
 
     async function editSoldOfferRating(ratingData:SoldOfferEditRatingForm){
         try {
-            const response = await OffersApi.editSoldOfferRating(ratingData,offer!._id)
+            if (!offer || !userId) return;
+            const isBuyer = userId === offer.buyerId;
+            const response = await OffersApi.editSoldOfferRating(ratingData,offer._id)
             if(response){
+                setOffer(current => current ? {
+                    ...current,
+                    ...(isBuyer ? {
+                        sellerRating: ratingData.rating,
+                        sellerComment: ratingData.comment,
+                        buyerEditedRating: true,
+                    } : {
+                        buyerRating: ratingData.rating,
+                        buyerComment: ratingData.comment,
+                        sellerEditedRating: true,
+                    }),
+                } : current);
+                setShowEditRatingModal(false);
                 alert("Edit saved")
             }
             console.log(response)
@@ -74,7 +89,7 @@ const TransactionDetails = ({ offerId }: { offerId: string }) => {
     const [showCancelModal,setShowCancelModal] = useState<boolean>(false)//modalShow
     const [ratingRowIndex,setRatingRowIndex] = useState<number>(0)
     const [lastEditDate,setLastEditDate] = useState<JSX.Element>()
-    const [editDateDiff,seEditDateDiff] = useState<number>()
+    const [editDateDiff,seEditDateDiff] = useState<number>(-1)
     
     const goChatPage = ()=>{
         if(userId===offer?.sellerId)
@@ -94,31 +109,49 @@ const TransactionDetails = ({ offerId }: { offerId: string }) => {
         }
     }
 
-    async function fetchSoldOffer(_id:string) {
+    async function fetchSoldOffer(_id: string) {
         try {
-            //soldOffer fetch ve set kısmı
-            const fetchedSoldOffer = await OffersApi.fetchSoldOfferWithId(_id)
-            setOffer(fetchedSoldOffer)
-            //soldoffer fetch edildikten sonra, createdAt'i time'a atama kısmı
-            const fetchtime = new Date(fetchedSoldOffer.createdAt)
-            setTime(fetchtime)
-            //Son edit tarihinin jsxElement olarak hazırlanıp, set edildiği kısım
-            const originalDate = new Date(fetchtime);
-            originalDate.setMonth(originalDate.getMonth() + 1); //setMonth kullanırken ay'a 1 ekliyoruz
-
-            const day = String(originalDate.getDate()).padStart(2, '0'); // padStart soldaki param, uzunluğu belirtiyor yani 01 10 12; sağdaki boşluğu ne ile dolduracağını, a kullansan a1 a5 falan gibi. String çevirme sebebi padStart numberda çalışmıyor
-            const month = String(originalDate.getMonth() + 1).padStart(2, '0');// burda 1 eklememizin sebebi, js'de ay index'i 0dan başlıyor, ocak tarihini göstermek için 00 kullanıcak mesela, onu engellemek için görüntü amaçlı
-            const year = originalDate.getFullYear();
-
-            const formattedDate = `${day}/${month}/${year}`;
-            setLastEditDate(<span>{formattedDate}</span>)
-            //edit butonunu satış sonrası 1 ay geçmişse disable etme kısmı 
-            const currentDate= new Date()
-            seEditDateDiff(originalDate.getTime()-currentDate.getTime())
+            const fetchedSoldOffer = await OffersApi.fetchSoldOfferWithId(_id);
+            setOffer(fetchedSoldOffer);
+            setTime(new Date(fetchedSoldOffer.createdAt));
         } catch (error) {
-            console.error(error)
+            console.error(error);
         }
     }
+
+    useEffect(() => {
+        const confirmedAt = offer?.confirmedAt;
+        const stage = offer?.stage;
+
+        setLastEditDate(undefined);
+        seEditDateDiff(-1);
+
+        if (!confirmedAt || (stage !== "confirmed" && stage !== "completed")) {
+            return;
+        }
+
+        const deadline = new Date(confirmedAt);
+        if (!Number.isFinite(deadline.getTime())) return;
+
+        const confirmationDay = deadline.getUTCDate();
+        deadline.setUTCDate(1);
+        deadline.setUTCMonth(deadline.getUTCMonth() + 1);
+        const lastDay = new Date(Date.UTC(
+            deadline.getUTCFullYear(),
+            deadline.getUTCMonth() + 1,
+            0
+        )).getUTCDate();
+        deadline.setUTCDate(Math.min(confirmationDay, lastDay));
+
+        setLastEditDate(<span>{deadline.toLocaleDateString("en-GB")}</span>);
+
+        const updateRemainingTime = () => {
+            seEditDateDiff(deadline.getTime() - Date.now());
+        };
+        updateRemainingTime();
+        const timer = window.setInterval(updateRemainingTime, 1000);
+        return () => window.clearInterval(timer);
+    }, [offer?.confirmedAt, offer?.stage]);
 
     async function fetchUsernames() {
         if(offer){
@@ -134,18 +167,16 @@ const TransactionDetails = ({ offerId }: { offerId: string }) => {
     }
 
 
-async function setSoldOfferStage(stage:string) {  // databasede soldOffer.stage değiştiriyor, if içinde f5 atmaya gerek kalmadan sayfada değiştiriyor
+async function setSoldOfferStage(stage: string) {
     try {
-        const response = await OffersApi.setSoldOfferStage(stage,offer!._id)
-        console.log(response)
-        if(offer && response){
-            const newOffer = offer
-            newOffer.stage= stage
-            setOffer(newOffer)
-            setDeliveryStage(stage)
+        if (!offer) return;
+        const response = await OffersApi.setSoldOfferStage(stage, offer._id);
+        if (response) {
+            setOffer(response);
+            setDeliveryStage(response.stage);
         }
     } catch (error) {
-        console.error(error)
+        console.error(error);
     }
 }
 
@@ -413,8 +444,8 @@ async function setSoldOfferStage(stage:string) {  // databasede soldOffer.stage 
                           <p> {buyer.username}'s comment: {offer.sellerComment}</p>
                           {userId===offer.buyerId &&
                           <div className={`${style.editButtonDiv}`}>
-                            <p>You can only edit your rating once in a month after transaction. {lastEditDate}</p>
-                            <Button className={`${style.openEditRatingModalButton}`} onClick={()=>setShowEditRatingModal(true)} disabled={offer.buyerEditedRating || editDateDiff! <0}>Edit</Button>
+                            <p>You can edit your rating once within one month after confirmation. {lastEditDate}</p>
+                            <Button className={`${style.openEditRatingModalButton}`} onClick={()=>setShowEditRatingModal(true)} disabled={offer.buyerEditedRating || editDateDiff <= 0}>Edit</Button>
                           </div>}
                           </> 
                         : <>
@@ -422,8 +453,8 @@ async function setSoldOfferStage(stage:string) {  // databasede soldOffer.stage 
                           <p> {seller.username}'s comment: {offer.buyerComment}</p>
                           {userId===offer.sellerId &&
                             <div className={`${style.editButtonDiv}`}>
-                                <p>You can only edit your rating once in a month after transaction. {lastEditDate}</p>
-                                <Button className={`${style.openEditRatingModalButton}`} onClick={()=>setShowEditRatingModal(true)} disabled={offer.sellerEditedRating || editDateDiff! <0}>Edit</Button>
+                                <p>You can edit your rating once within one month after confirmation. {lastEditDate}</p>
+                                <Button className={`${style.openEditRatingModalButton}`} onClick={()=>setShowEditRatingModal(true)} disabled={offer.sellerEditedRating || editDateDiff <= 0}>Edit</Button>
                             </div>
                           }
                           </>

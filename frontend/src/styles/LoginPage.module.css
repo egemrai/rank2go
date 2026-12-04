@@ -3,16 +3,25 @@
 }
 
 .loginContainer{
-    width: 40%;
-    min-width: 40%;
+    width: 100%;
+    max-width: 520px;
+    min-width: 0;
+    padding-right: 0;
+    padding-left: 0;
     margin-top: 4%;
 }
 
 .loginDiv{
-    border: 1px black;
-    border-style: solid;
-    border-radius: 4%;
+    background: #fff;
+    border: 1px solid #e1e4e8;
+    border-radius: 16px;
     padding: 5%;
+}
+
+.forgotPasswordLink,
+.forgotPasswordLink:hover,
+.forgotPasswordLink:visited{
+    color: #000;
 }
 
 .loginText{

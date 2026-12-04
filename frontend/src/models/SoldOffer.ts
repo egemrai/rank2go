@@ -22,6 +22,7 @@ export interface SoldOffer{
     seenBySeller:boolean
     seenByBuyer:boolean
     createdAt:string
+    confirmedAt?:string | null
 }
 
 export type PublicReview = Pick<SoldOffer,

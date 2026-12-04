@@ -19,6 +19,8 @@ import genReqId from "./middleWare/genReqId"
 import rateLimitDefault from "./middleWare/rateLimitDefault"
 import { csrfProtection } from "./middleWare/csrfProtection";
 import { frontendOrigin } from "./utils/trustedOrigins";
+import accountRoutes from "./routes/accountR";
+import { validateAccountSession, requireVerifiedOperations } from "./middleWare/accountSecurity";
 
 
 
@@ -62,9 +64,12 @@ export const Session = session({
 })
 
 app.use(Session)
+app.use(validateAccountSession)
+app.use(requireVerifiedOperations)
 
 app.use(rateLimitDefault)  //req.session kullanıldığı için sessiondan sonra yazmak lazım
 
+app.use("/api/account", accountRoutes)
 app.use("/api/offers", offerRoutes)
 
 app.use("/api/category", categoryRoutes)

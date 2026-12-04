@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import NavBar from './components/Navbar';
 import CategoryPage from './components/pages/CategoryPage';
 import ServicesPage from './components/pages/ServicesPage';
@@ -24,6 +24,11 @@ import ReduxTestPage from './components/deneysel/pages/ReduxTestPage';
 import AdminPage from './components/pages/AdminPage';
 import AdminServerButtonsPage from './components/pages/AdminServerButtonsPage';
 import AdminUsersOffersPage from './components/pages/AdminUsersOffersPage';
+import AccountPage, { AccountProfilePage } from './components/pages/AccountPage';
+import AccountUserSettingsPage from './components/pages/AccountUserSettingsPage';
+import AccountActionPage from './components/pages/AccountActionPage';
+import ForgotPasswordPage from './components/pages/ForgotPasswordPage';
+import accountStyle from './styles/Account.module.css';
 import { fetchUser,clearUser } from './store/features/user/userSlice';
 import { useDispatch,useSelector } from 'react-redux';
 import { AppDispatch,RootState } from './store/store'
@@ -80,6 +85,12 @@ function App() {
   },[dispatch])
 
   useEffect(() => {
+    const expired = () => { dispatch(clearUser()); };
+    window.addEventListener("rank2go:session-expired", expired);
+    return () => window.removeEventListener("rank2go:session-expired", expired);
+  }, [dispatch]);
+
+  useEffect(() => {
     setMessageLenght(0);
     void setSocketMessageCount();
     return invalidateMessageCount;
@@ -99,6 +110,8 @@ function App() {
   });
   
   newSocket.on("newMessageNotification", setSocketMessageCount);
+  newSocket.on("accountUpdated", () => { void dispatch(fetchUser()); });
+  newSocket.on("accountSecurityChanged", () => { dispatch(clearUser()); });
   newSocket.on("socketSetSeenByReceiverTrue", setSocketMessageCount);
   newSocket.on("serverdanMesaj", (data:any) => {
     alert(data.message + data.from)
@@ -142,15 +155,26 @@ function App() {
          socketMessageCount={setSocketMessageCount}
          /> 
 
+          {user && !user.emailVerified && <div className={accountStyle.banner} role="status">
+            Verify your email to create offers, buy and send messages. <Link to="/account/user-settings">Verify email</Link>
+          </div>}
+
           <Routes>
             <Route path='/' element={<HomePage/>}/>
             <Route path='/login' element={user
                                           ?<NotFoundPage />
                                           :<LoginPage
-                                          onLoginSuccess={()=>dispatch(fetchUser())}
-                                          onSignupSuccessfull={()=>dispatch(fetchUser())}
+                                          onLoginSuccess={()=>dispatch(fetchUser()).unwrap()}
+                                          onSignupSuccessfull={()=>dispatch(fetchUser()).unwrap()}
                                           />}
                                           />
+            <Route path='/forgot-password' element={<ForgotPasswordPage/>}/>
+            <Route path='/account/action' element={<AccountActionPage/>}/>
+            <Route path='/account' element={<AccountPage/>}>
+              <Route index element={<Navigate to="profile" replace/>}/>
+              <Route path='profile' element={<AccountProfilePage/>}/>
+              <Route path='user-settings' element={<AccountUserSettingsPage/>}/>
+            </Route>
             <Route path='category' element={<CategoryPage/>}/>
             <Route path='/category/:category' element={<ServicesPage/>}/>
             <Route path='/category/:category/:service' element={<OffersPage/>}/>

@@ -12,4 +12,7 @@ export default cleanEnv(process.env, {
     LOG_LEVEL: str(),
     REDIS_URL: str(),
     TRUST_PROXY: str({ default: "loopback, linklocal, uniquelocal" }),
+    RESEND_API_KEY: str(),
+    MAIL_FROM: str(),
+    ACCOUNT_MAIL_ENCRYPTION_KEY: str(),
 })

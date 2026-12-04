@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { Service as ServiceModel } from "../../models/service";
 import * as OffersApi from "../../network/offers_api";
-import { Col, Container, Row } from "react-bootstrap";
+import { Container } from "react-bootstrap";
 import Service from "../Service";
+import style from "../../styles/Catalog.module.css";
 
 const ServicesPage = () => {
     const { category } = useParams<{ category: string }>();
@@ -18,6 +19,8 @@ const CategoryServices = ({ category }: { category: string }) => {
 
     useEffect(() => {
         let active = true;
+        const previousBackground = document.body.style.backgroundColor;
+        document.body.style.backgroundColor = "#FAFAFA";
         setServices([]);
         setLoading(true);
         setError("");
@@ -32,16 +35,19 @@ const CategoryServices = ({ category }: { category: string }) => {
             }
         }
         void load();
-        return () => { active = false; };
+        return () => {
+            active = false;
+            document.body.style.backgroundColor = previousBackground;
+        };
     }, [category]);
 
-    return <Container>
+    return <Container className={style.page}>
+        <h1 className={style.title}>{category} services</h1>
         {loading ? <p role="status">Hizmetler yükleniyor...</p>
             : error ? <p role="alert">{error}</p>
-            : services.length > 0 ? <Row sm={1} md={2} xl={3}>
-                {services.map(service => <Col key={service._id}><Service service={service} /></Col>)}
-            </Row> : <p>Bu kategoriye ait hizmet bulunamadı.</p>}
-        <p>{category} services</p>
+            : services.length > 0 ? <div className={style.serviceGrid}>
+                {services.map(service => <Service key={service._id} service={service} />)}
+            </div> : <p>Bu kategoriye ait hizmet bulunamadı.</p>}
     </Container>;
 };
 

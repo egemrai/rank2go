@@ -23,7 +23,7 @@ const soldOfferSchema = new Schema({
     seenByBuyer:{type: Boolean,default: true, required: true},
     offerDetails:{type: Schema.Types.Mixed, required: true},
     offerCredentials:[{type: Schema.Types.Mixed, required: true}],  //array içinde yapmayı deniyorum
-    confirmedAt:{type:Date,default:Date.now,required: false},//confirmed olunca zamanı saklamak için, 14 günlük iade süresini tutmak için
+    confirmedAt:{type:Date,default:null,required: false},//confirmed olunca zamanı saklamak için, 14 günlük iade süresini tutmak için
     // ÖNEMLİ Date.now() KULLANMA, kullanırsan serverı açtığın zamanı hafızada tutuyor, yani backendde değişiklik yapıp ctrl s yaptıktan sonra server açıldığında 14:20 olsun, sonraki oluşan tüm elemanların confirmedAt default datası 14:20 oluyor, oluşturulduğu zaman olmuyor.
 },{timestamps: true})                                                       
 

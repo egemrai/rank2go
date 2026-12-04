@@ -1,6 +1,6 @@
-import { PayloadAction, createAsyncThunk, createSlice } from "@reduxjs/toolkit"
-import * as offers_api from "../../../network/offers_api"
+import { createAsyncThunk, createSlice } from "@reduxjs/toolkit"
 import { User } from "../../../models/user"
+import { AccountApiError, getAccount } from "../../../network/account_api"
 
 
 // interface User {
@@ -15,11 +15,13 @@ import { User } from "../../../models/user"
 interface UserState{
     user: User | null
     loading: boolean
+    requestId: string | null
 }
 
 const initialState: UserState = {
     user: null,
-    loading:false
+    loading:true,
+    requestId:null
 }
 
 const userSlice = createSlice({
@@ -28,19 +30,26 @@ const userSlice = createSlice({
     reducers: {
         clearUser: (state) => {
             state.user = null  
+            state.loading = false
+            state.requestId = null
         },
     },
       extraReducers: (builder) => {
         builder
-            .addCase(fetchUser.pending, (state) => {
+            .addCase(fetchUser.pending, (state, action) => {
                 state.loading = true
+                state.requestId = action.meta.requestId
                 })
             .addCase(fetchUser.fulfilled, (state, action) => {
+                if (state.requestId !== action.meta.requestId) return
                 state.user = action.payload
                 state.loading = false
+                state.requestId = null
                 })
-            .addCase(fetchUser.rejected, (state) => {
+            .addCase(fetchUser.rejected, (state, action) => {
+                if (state.requestId !== action.meta.requestId) return
                 state.loading = false
+                state.requestId = null
                 })
       },
 })
@@ -48,8 +57,12 @@ const userSlice = createSlice({
 export const fetchUser = createAsyncThunk(
   "user/fetchUser",
   async () => {
-    const currentUser = await offers_api.getLoggedInUser()
-    return currentUser
+    try {
+      return await getAccount()
+    } catch (error) {
+      if (error instanceof AccountApiError && error.status === 401) return null
+      throw error
+    }
   }
 )
 

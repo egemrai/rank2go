@@ -11,7 +11,7 @@ export const requireAdmin: RequestHandler = async (req, res, next) => {
         }
 
         const user = await UserModel.findById(userId)
-            .select("role")
+            .select("role +emailVerifiedAt")
             .lean()
             .exec();
 
@@ -22,6 +22,7 @@ export const requireAdmin: RequestHandler = async (req, res, next) => {
         if (user.role !== "admin") {
             throw createHttpError(403, "Admin access required");
         }
+        if (!user.emailVerifiedAt) throw createHttpError(403, "Verify your email in Account > User settings to use admin actions.");
 
         next();
     } catch (error) {

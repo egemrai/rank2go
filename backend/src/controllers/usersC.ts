@@ -8,10 +8,13 @@ import { io } from "../server"
 import { userSocketMap } from "../server"
 import { consumeRateLimit } from "../utils/rateLimit";
 import env from "../utils/validateEnv";
+import { accountResponse, accountUserQuery, ensureEmailAvailable, issueAccountAction } from "../services/accountActions";
+import { parseEmail, validateNewPassword, validateNewUsername } from "../utils/accountValidation";
 
 async function establishUserSession(
     req: Pick<Request, "session">,
     userId: Types.ObjectId,
+    authVersion: number,
 ): Promise<void> {
     // Rotate the session ID before attaching the authenticated user.
     await new Promise<void>((resolve, reject) => {
@@ -26,6 +29,7 @@ async function establishUserSession(
     });
 
     req.session.userId = userId;
+    req.session.authVersion = authVersion;
 
     // Send a successful response only after the session has been persisted.
     await new Promise<void>((resolve, reject) => {
@@ -41,19 +45,6 @@ async function establishUserSession(
     });
 }
 
-function toAuthenticatedUserResponse(user: InstanceType<typeof UserModel>) {
-    return {
-        _id: user._id,
-        username: user.username,
-        email: user.email,
-        online: user.online,
-        lastOnline: user.lastOnline,
-        role: user.role,
-        writingTo: user.writingTo,
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt,
-    }
-}
 
 
 export const GetloggedInUser: RequestHandler = async (req, res, next) => {
@@ -63,13 +54,14 @@ export const GetloggedInUser: RequestHandler = async (req, res, next) => {
         if(!userId){
             throw createHttpError(401, "User not authenticated")
         }    
-        const loggedInUser = await UserModel.findById(userId).select("email username role").exec()
+        const loggedInUser = await accountUserQuery(userId).exec()
 
         if(!loggedInUser){
             throw createHttpError(404, "user yok")
         }  
             
-        res.status(200).json(loggedInUser)
+        res.setHeader("Cache-Control", "no-store");
+        res.status(200).json(accountResponse(loggedInUser))
 
     } catch (error) {
         next (error)
@@ -84,34 +76,30 @@ interface signUpBody{
 
 export const SignUp:RequestHandler<unknown, unknown, signUpBody, unknown> = async(req, res, next) => {
     try {
-        const { username, email, password: passwordRaw } = req.body ?? {};
-        if (typeof username !== "string" || !username.trim() || username.length > 100 ||
-            typeof email !== "string" || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-            typeof passwordRaw !== "string" || !passwordRaw || Buffer.byteLength(passwordRaw, "utf8") > 72) {
-            throw createHttpError(400, "Invalid username, email or password")
-        }
+        const { username, password: passwordRaw } = req.body ?? {};
+        validateNewUsername(username);
+        const address = parseEmail(req.body?.email);
+        validateNewPassword(passwordRaw);
         
         const takenUsername= await UserModel.findOne({username: username}).exec()
         if(takenUsername){
             throw createHttpError(409,"username already taken")
         }
 
-        const takenEmail= await UserModel.findOne({email: email}).exec()
-        if(takenEmail){
-            throw createHttpError(409, "email already taken")
-        }
+        const hashedPassword= await bcrypt.hash(passwordRaw,12)
+        const newUser = await UserModel.db.transaction(async session => {
+            await ensureEmailAvailable(address.key, session);
+            const user = new UserModel({ username, email: address.email, emailKey: address.key, password: hashedPassword });
+            await user.save({ session });
+            await issueAccountAction(user, "verify-email", session);
+            return user;
+        });
+        if (!newUser) throw createHttpError(500, "Account could not be created.");
 
-        const hashedPassword= await bcrypt.hash(passwordRaw,10)
-
-        const newUser= await UserModel.create({
-            username: username,
-            email: email,
-            password: hashedPassword
-        })
-
-        await establishUserSession(req, newUser._id)
+        await establishUserSession(req, newUser._id, newUser.authVersion ?? 0)
         
-        res.status(200).json(toAuthenticatedUserResponse(newUser))
+        res.setHeader("Cache-Control", "no-store");
+        res.status(201).json(accountResponse(newUser))
 
 
     } catch (error) {
@@ -135,7 +123,7 @@ export const login:RequestHandler<unknown, unknown, loginBody, unknown>= async(r
             typeof password !== "string" || !password || Buffer.byteLength(password, "utf8") > 72) {
             throw createHttpError(400, "Invalid username or password")
         }
-        const user= await UserModel.findOne({username: username}).select("+password +email").exec()
+        const user= await UserModel.findOne({username: username}).select("+password +email +authVersion +emailVerifiedAt").exec()
 
         if(!user){
             throw createHttpError(400, "invalid credentials")
@@ -146,8 +134,9 @@ export const login:RequestHandler<unknown, unknown, loginBody, unknown>= async(r
             throw createHttpError(400, "invalid credentials")
         }
         
-        await establishUserSession(req, user._id)
-        res.status(200).json(toAuthenticatedUserResponse(user))
+        await establishUserSession(req, user._id, user.authVersion ?? 0)
+        res.setHeader("Cache-Control", "no-store");
+        res.status(200).json(accountResponse(user))
 
     } catch (error) {
         next(error)

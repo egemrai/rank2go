@@ -515,29 +515,79 @@ export const editSoldOfferRating: RequestHandler<unknown, unknown, editSoldOffer
     try {
         const userId = req.session.userId;
         if (!userId) throw createHttpError(401, "User not authenticated");
+
         const { soldOfferId, ratingData } = req.body ?? {};
-        if (typeof soldOfferId !== "string" || !isObjectIdOrHexString(soldOfferId) ||
-            !ratingData || !["positive", "negative"].includes(ratingData.rating) ||
-            typeof ratingData.comment !== "string" || ratingData.comment.length > 5000) {
+        if (
+            typeof soldOfferId !== "string" ||
+            !isObjectIdOrHexString(soldOfferId) ||
+            !ratingData ||
+            !["positive", "negative"].includes(ratingData.rating) ||
+            typeof ratingData.comment !== "string" ||
+            ratingData.comment.length > 5000
+        ) {
             throw createHttpError(400, "Invalid rating");
         }
-        const order = await soldOfferModel.findOne({ _id: soldOfferId, $or: [{ sellerId: userId }, { buyerId: userId }] }).exec();
+
+        const order = await soldOfferModel.findOne({
+            _id: soldOfferId,
+            $or: [{ sellerId: userId }, { buyerId: userId }],
+        }).lean().exec();
+
         if (!order) throw createHttpError(404, "Order not found");
-        const deadline = new Date(order.createdAt);
-        deadline.setMonth(deadline.getMonth() + 1);
-        if (deadline.getTime() < Date.now()) throw createHttpError(409, "Rating edit deadline passed");
+        if (!["confirmed", "completed"].includes(order.stage)) {
+            throw createHttpError(409, "Order is not ready for rating");
+        }
+        if (!order.confirmedAt) {
+            throw createHttpError(409, "Order confirmation date is unavailable");
+        }
+
+        const deadline = new Date(order.confirmedAt);
+        if (!Number.isFinite(deadline.getTime())) {
+            throw createHttpError(409, "Order confirmation date is invalid");
+        }
+
+        // One calendar month after confirmation, clamped to the target month.
+        const confirmationDay = deadline.getUTCDate();
+        deadline.setUTCDate(1);
+        deadline.setUTCMonth(deadline.getUTCMonth() + 1);
+        const lastDay = new Date(Date.UTC(
+            deadline.getUTCFullYear(),
+            deadline.getUTCMonth() + 1,
+            0
+        )).getUTCDate();
+        deadline.setUTCDate(Math.min(confirmationDay, lastDay));
+
+        if (deadline.getTime() <= Date.now()) {
+            throw createHttpError(409, "Rating edit deadline passed");
+        }
+
         const seller = order.sellerId.toString() === userId.toString();
         const actor = seller ? "sellerId" : "buyerId";
         const flag = seller ? "sellerEditedRating" : "buyerEditedRating";
         const rating = seller ? "buyerRating" : "sellerRating";
         const comment = seller ? "buyerComment" : "sellerComment";
+
         const updated = await soldOfferModel.findOneAndUpdate({
-            _id: soldOfferId, [actor]: userId, [flag]: false,
+            _id: soldOfferId,
+            [actor]: userId,
+            [flag]: false,
+            confirmedAt: order.confirmedAt,
             stage: { $in: ["confirmed", "completed"] },
-        }, { $set: { [rating]: ratingData.rating, [comment]: ratingData.comment, [flag]: true } }, { new: true, runValidators: true }).exec();
-        if (!updated) throw createHttpError(409, "Rating already edited or order unavailable");
+        }, {
+            $set: {
+                [rating]: ratingData.rating,
+                [comment]: ratingData.comment,
+                [flag]: true,
+            },
+        }, { new: true, runValidators: true }).exec();
+
+        if (!updated) {
+            throw createHttpError(409, "Rating already edited or order unavailable");
+        }
         res.status(200).json(true);
-    } catch (error) { next(error); }
+    } catch (error) {
+        next(error);
+    }
 };
 
 interface SetSoldOfferStageBody{

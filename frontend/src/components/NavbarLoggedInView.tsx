@@ -233,6 +233,7 @@ const NavbarLoggedInView = ({signInUser, onLogoutSuccessfull,socket,messageLengh
 
                                 <Dropdown.Menu>
                                     <Dropdown.Item as={Link} to={"/profile/" +signInUser.username}>profile</Dropdown.Item>
+                                    <Dropdown.Item as={Link} to="/account">Account</Dropdown.Item>
                                     <Dropdown.Item as={Link} to={"/manageOffer/?page=1"}>Manage Offer(s)</Dropdown.Item>
                                     {
                                         signInUser.role === 'admin' &&
