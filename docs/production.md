@@ -212,16 +212,22 @@ gelen başlıkla birleştirmek yerine `$remote_addr` ile yeniden yazmalı.
 
 ## 3. Production ortam dosyası
 
-VPS'teki Rank2Go repo kökünde, dosya henüz yoksa:
+`backend/.env.prod` dosyasının içeriği kurulum sırasında sohbet üzerinden
+verilecek ve dosyayı kullanıcı VPS'te oluşturacak. Repoda örnek ortam dosyası
+tutulmaz. Repo kökünde dosyayı düzenlemek için:
 
 ```bash
-cp -n backend/.env.prod.example backend/.env.prod
-chmod 600 backend/.env.prod
 nano backend/.env.prod
 ```
 
-Gerçek `.env.prod` Git tarafından yok sayılır. Var olan dosyanın üzerine örnek
-dosyayı yazma. Tüm `REPLACE_...` alanlarını doldur:
+Dosyayı kaydettikten sonra ayrı olarak:
+
+```bash
+chmod 600 backend/.env.prod
+```
+
+Gerçek `.env.prod` Git tarafından yok sayılır. Var olan değerleri koru ve
+sohbette verilen yer tutucuları gerçek değerlerle doldur:
 
 - `MONGO_CONNECTION_STRING`: gerçek Atlas bağlantısı ve hedef veritabanı.
 - `SESSION_SECRET`: kalıcı, rastgele üretilmiş oturum anahtarı.
@@ -244,8 +250,8 @@ session anahtarı değişirse mevcut oturumlar geçersizleşir.
 
 Compose API ve worker için `NODE_ENV`, `PORT`, site URL'leri, Elasticsearch URL'si
 ve Redis URL'sini açıkça ayarlar. Redis URL'sinin şifresi `REDIS_PASSWORD` alanından
-üretilir. `REDIS_URL` örneği Compose dışındaki araçlarda gerekirse diye bulunur;
-orada da aynı parolayı kullan. Site adresleri `https://rank2go.com`.
+üretilir. Compose dışında `REDIS_URL` tanımlanırsa aynı parola kullanılmalı.
+Site adresleri `https://rank2go.com`.
 
 **Her production Compose komutunda `--env-file backend/.env.prod` kullan.**
 Servis içindeki `env_file`, Compose'un `${REDIS_PASSWORD}` yer değiştirmesi için
