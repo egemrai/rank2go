@@ -21,12 +21,21 @@ import { csrfProtection } from "./middleWare/csrfProtection";
 import { frontendOrigin } from "./utils/trustedOrigins";
 import accountRoutes from "./routes/accountR";
 import { validateAccountSession, requireVerifiedOperations } from "./middleWare/accountSecurity";
+import mongoose from "mongoose";
+import { redisClient } from "./redis/client";
 
 
 
 const app = express()
 
 app.set("trust proxy", env.TRUST_PROXY)
+
+// Container readiness must not create sessions or consume API rate limits.
+app.get("/healthz", (_req, res) => {
+    const ready = mongoose.connection.readyState === 1 && redisClient.isReady;
+    res.set("Cache-Control", "no-store");
+    res.status(ready ? 200 : 503).json({ status: ready ? "ok" : "unavailable" });
+});
 
 //cors'u production kısmı için ihtiyaç var diye ekledim, denicem
 app.use(cors({

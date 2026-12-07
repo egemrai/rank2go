@@ -1,100 +1,141 @@
-version: "3.9"
+name: rank2go-production
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-backend: &backend
+  image: rank2go-backend:production
+  build:
+    context: ./backend
+  env_file: ./backend/.env.prod
+  environment: &backend-environment
+    NODE_ENV: production
+    PORT: "5000"
+    BACKEND_SITE_URL: https://rank2go.com
+    FRONTEND_SITE_URL: https://rank2go.com
+    ELASTICSEARCH_URL: http://elasticsearch:9200
+    REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD using --env-file backend/.env.prod}@redis:6379
+    NODE_OPTIONS: --max-old-space-size=384
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 45s
+  logging: *logging
 
 services:
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.2
-    container_name: rank2go-elasticsearch
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
     environment:
-      - discovery.type=single-node
-      - xpack.security.enabled=false
-      - ES_JAVA_OPTS=-Xms512m -Xmx512m
-    # ports:
-    #   - "9200:9200"
-    expose: #ES'nin dış ile bağlantısı yok, o yüzden espose yaptım; expose olmasa da olur sanırım, yine de yazdım
-      - "9200"
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    mem_limit: 2g
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     volumes:
       - esdata:/usr/share/elasticsearch/data
+    networks:
+      - app
     healthcheck:
-      test: ["CMD-SHELL", "curl -s http://localhost:9200 >/dev/null || exit 1"]
-      interval: 10s
-      timeout: 5s
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 15s
+      timeout: 10s
       retries: 20
-    restart: always
-    
-
-  filebeat:
-    image: docker.elastic.co/beats/filebeat:8.12.2
-    container_name: rank2go-filebeat
-    user: root
-    depends_on:
-      elasticsearch:
-        condition: service_healthy
-    volumes:
-      - ./backend/logs:/var/log/backend
-      - ./filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
-    command: ["--strict.perms=false"]
+      start_period: 60s
     restart: unless-stopped
-  
-
-  backend:
-    build: ./backend
-    container_name: rank2go-backend
-    env_file: ./backend/.env.prod
-    expose:
-      - "5000"        # container içi
-    volumes:
-      - ./backend/logs:/var/log/backend
-    restart: always
-
-  frontend:
-    build: 
-      context: ./frontend
-      args:
-        REACT_APP_BACKEND_URL: "https://elugemna.store"
-    container_name: rank2go-frontend
-    env_file: ./frontend/.env.prod
-    expose:
-      - "80"
-    depends_on:
-      - backend
-    restart: always
-    # networks:
-    #   - webnet
+    logging: *logging
 
   redis:
-    image: redis:7
-    container_name: rank2go-redis
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "egemuwu"]
+    image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD using --env-file backend/.env.prod}
+    command:
+      - /bin/sh
+      - -ec
+      - 'exec redis-server --appendonly yes --appendfsync everysec --maxmemory 256mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"'
+    mem_limit: 512m
     volumes:
       - redisdata:/data
-    expose:
-      - "6379"
+    networks:
+      - app
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     restart: unless-stopped
+    logging: *logging
+
+  # Unique service names prevent DNS collisions with RateEight's frontend.
+  rank2go-backend:
+    <<: *backend
+    mem_limit: 512m
+    expose:
+      - "5000"
+    networks:
+      - app
+      - edge
+    depends_on:
+      redis:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "const http=require('node:http');const req=http.get('http://127.0.0.1:5000/healthz',res=>{res.resume();process.exitCode=res.statusCode===200?0:1});req.on('error',()=>process.exit(1));req.setTimeout(3000,()=>{req.destroy();process.exit(1)})"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
 
   offer-worker:
-    build: ./backend
-    container_name: rank2go-offer-worker
-    command: node dist/jobs/worker/offer.js
-    env_file: ./backend/.env.prod
+    <<: *backend
+    command: ["node", "dist/jobs/worker/offer.js"]
+    environment:
+      <<: *backend-environment
+      NODE_OPTIONS: --max-old-space-size=256
+    mem_limit: 384m
+    networks:
+      - app
     depends_on:
-      - redis
-      - elasticsearch
-    restart: unless-stopped
+      rank2go-backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
 
-  nginx:
-    image: nginx:latest
-    container_name: rank2go-nginx
-    depends_on:
-      - frontend
-      - backend
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./infra/conf.d:/etc/nginx/conf.d:ro
-      - ./infra/certs:/etc/nginx/certs
-      - /var/www/certbot:/var/www/certbot
-    restart: always
+  rank2go-frontend:
+    image: rank2go-frontend:production
+    build:
+      context: ./frontend
+      args:
+        REACT_APP_BACKEND_URL: https://rank2go.com
+    mem_limit: 128m
+    expose:
+      - "80"
+    networks:
+      - edge
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  app:
+    driver: bridge
+  edge:
+    external: true
+    name: rank2go-edge
 
 volumes:
   esdata:

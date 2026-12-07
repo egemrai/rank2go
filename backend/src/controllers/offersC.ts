@@ -118,7 +118,7 @@ try {
             throw createHttpError(400, `Geçersiz modelName: ${nosqlTableName}`);
         }
 
-    const offer = await SelectedModel.findById(_id).lean().exec() as GetOfferTest  
+    const offer = await SelectedModel.findById(_id).lean<GetOfferTest | null>().exec()
     if( !offer ){
         throw createHttpError(400, `offer yok`);
     }
